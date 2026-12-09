@@ -32,12 +32,20 @@ import com.mgss.haunteddorm.game.model.TileType
 import com.mgss.haunteddorm.game.model.VisualEffectType
 import com.mgss.haunteddorm.ui.design.DormTokens
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+data class SurvivorSpriteFrames(
+    val idle: ImageBitmap,
+    val stepLeft: ImageBitmap,
+    val stepRight: ImageBitmap
+)
 
 data class DormSpriteAtlas(
     val ghost: ImageBitmap,
     val survivors: List<ImageBitmap>,
+    val survivorFrames: List<SurvivorSpriteFrames>,
     val bed: ImageBitmap,
     val doorWood: ImageBitmap,
     val doorIron: ImageBitmap,
@@ -50,12 +58,30 @@ data class DormSpriteAtlas(
 
 @Composable
 fun rememberDormSpriteAtlas(): DormSpriteAtlas {
+    val survivorIdles = listOf(
+        ImageBitmap.imageResource(R.drawable.sprite_survivor),
+        ImageBitmap.imageResource(R.drawable.sprite_survivor_2),
+        ImageBitmap.imageResource(R.drawable.sprite_survivor_3)
+    )
     return DormSpriteAtlas(
         ghost = ImageBitmap.imageResource(R.drawable.sprite_ghost),
-        survivors = listOf(
-            ImageBitmap.imageResource(R.drawable.sprite_survivor),
-            ImageBitmap.imageResource(R.drawable.sprite_survivor_2),
-            ImageBitmap.imageResource(R.drawable.sprite_survivor_3)
+        survivors = survivorIdles,
+        survivorFrames = listOf(
+            SurvivorSpriteFrames(
+                idle = survivorIdles[0],
+                stepLeft = ImageBitmap.imageResource(R.drawable.sprite_survivor_step_l),
+                stepRight = ImageBitmap.imageResource(R.drawable.sprite_survivor_step_r)
+            ),
+            SurvivorSpriteFrames(
+                idle = survivorIdles[1],
+                stepLeft = ImageBitmap.imageResource(R.drawable.sprite_survivor_2_step_l),
+                stepRight = ImageBitmap.imageResource(R.drawable.sprite_survivor_2_step_r)
+            ),
+            SurvivorSpriteFrames(
+                idle = survivorIdles[2],
+                stepLeft = ImageBitmap.imageResource(R.drawable.sprite_survivor_3_step_l),
+                stepRight = ImageBitmap.imageResource(R.drawable.sprite_survivor_3_step_r)
+            )
         ),
         bed = ImageBitmap.imageResource(R.drawable.sprite_bed),
         doorWood = ImageBitmap.imageResource(R.drawable.sprite_door_wood),
@@ -96,15 +122,20 @@ private fun DrawScope.drawSpriteAt(
     sizePx: Float,
     angleDeg: Float = 0f,
     alpha: Float = 1f,
-    flipX: Boolean = false
+    flipX: Boolean = false,
+    scaleX: Float = 1f,
+    scaleY: Float = 1f,
+    pivotYFraction: Float = 0.5f
 ) {
     val half = sizePx / 2f
     val dstOffset = IntOffset((centerX - half).roundToInt(), (centerY - half).roundToInt())
     val dstSize = IntSize(sizePx.roundToInt().coerceAtLeast(1), sizePx.roundToInt().coerceAtLeast(1))
-    if (angleDeg != 0f || flipX) {
+    if (angleDeg != 0f || flipX || scaleX != 1f || scaleY != 1f) {
+        val pivot = Offset(centerX, centerY - half + sizePx * pivotYFraction)
+        val effScaleX = if (flipX) -scaleX else scaleX
         withTransform({
-            if (flipX) scale(scaleX = -1f, scaleY = 1f, pivot = Offset(centerX, centerY))
-            if (angleDeg != 0f) rotate(degrees = angleDeg, pivot = Offset(centerX, centerY))
+            if (effScaleX != 1f || scaleY != 1f) scale(scaleX = effScaleX, scaleY = scaleY, pivot = pivot)
+            if (angleDeg != 0f) rotate(degrees = angleDeg, pivot = pivot)
         }) {
             drawImage(image = bmp, dstOffset = dstOffset, dstSize = dstSize, alpha = alpha)
         }
@@ -227,22 +258,47 @@ fun DrawScope.renderDormWorld(
         )
     }
 
-    // 5. 走廊中的非入睡舍友 / 玩家（开局倒计时阶段，含行进弹跳、左右摇摆与脚底阴影）
+    // 4.5 地面脚步轻尘（绘制在走廊角色脚下）
+    for (ef in state.effects) {
+        if (ef.type != VisualEffectType.FOOTSTEP_DUST) continue
+        val t = (ef.life / ef.maxLife).coerceIn(0f, 1f)
+        val ex = ox + ef.x * tile
+        val ey = oy + ef.y * tile
+        val r = ef.radius * tile * (0.45f + (1f - t) * 0.75f)
+        drawOval(
+            color = Color(ef.colorHex).copy(alpha = t * 0.34f),
+            topLeft = Offset(ex - r, ey - r * 0.55f),
+            size = Size(r * 2f, r * 1.1f)
+        )
+    }
+
+    // 5. 走廊中的非入睡舍友 / 玩家（四帧迈步循环、脚底支点微摆与贴地重心微沉）
     for (s in state.survivors) {
         if (!s.isAlive || s.isSleeping) continue
         val sx = ox + s.x * tile
         val sy = oy + s.y * tile
-        val bmp = atlas.survivors[s.avatarIndex.coerceIn(0, atlas.survivors.lastIndex)]
-        val bob = if (s.isMoving) abs(sin(s.walkPhase)) else 0f
-        val bobY = -bob * tile * 0.14f
-        val tiltDeg = if (s.isMoving) sin(s.walkPhase) * 6.5f else 0f
-        val shadowScale = 1f - bob * 0.22f
+        val frames = atlas.survivorFrames[s.avatarIndex.coerceIn(0, atlas.survivorFrames.lastIndex)]
+        val strideSin = sin(s.walkPhase)
+        val blend = s.walkBlend.coerceIn(0f, 1f)
+        val bmp = when {
+            blend <= 0.15f -> frames.idle
+            strideSin > 0.28f -> frames.stepLeft
+            strideSin < -0.28f -> frames.stepRight
+            else -> frames.idle
+        }
+        val settleY = (1f - abs(strideSin)) * tile * 0.016f * blend
+        val tiltDeg = strideSin * 2.8f * blend
+        val squash = cos(s.walkPhase * 2f) * 0.020f * blend
+        val scaleX = 1f + squash
+        val scaleY = 1f - squash
+        val shadowOffsetX = strideSin * tile * 0.025f * blend
+        val shadowScale = 1f - 0.04f * abs(strideSin) * blend
 
         // 脚底地面阴影 + 角色指示圈
         drawOval(
             color = Color(0x66000000),
-            topLeft = Offset(sx - tile * 0.28f * shadowScale, sy + tile * 0.17f),
-            size = Size(tile * 0.56f * shadowScale, tile * 0.18f * shadowScale)
+            topLeft = Offset(sx - tile * 0.28f * shadowScale + shadowOffsetX, sy + tile * 0.20f),
+            size = Size(tile * 0.56f * shadowScale, tile * 0.17f * shadowScale)
         )
         drawCircle(
             color = Color(s.colorHex).copy(alpha = if (s.isPlayer) 0.70f else 0.45f),
@@ -253,13 +309,16 @@ fun DrawScope.renderDormWorld(
         drawSpriteAt(
             bmp = bmp,
             centerX = sx,
-            centerY = sy - tile * 0.08f + bobY,
+            centerY = sy - tile * 0.08f + settleY,
             sizePx = tile * 1.04f,
             angleDeg = tiltDeg,
-            flipX = s.facingLeft
+            flipX = s.facingLeft,
+            scaleX = scaleX,
+            scaleY = scaleY,
+            pivotYFraction = 0.90f
         )
         if (s.isPlayer) {
-            drawCanvasLabel("我", sx, sy - tile * 0.64f + bobY, tile * 0.24f, 0xFF4ADE80.toInt())
+            drawCanvasLabel("我", sx, sy - tile * 0.64f, tile * 0.24f, 0xFF4ADE80.toInt())
         }
     }
 
@@ -351,6 +410,7 @@ fun DrawScope.renderDormWorld(
                 val r = ef.radius * tile * (1.15f - t * 0.7f)
                 drawCircle(eColor.copy(alpha = t * 0.85f), r, Offset(ex, ey), style = Stroke(width = 4.5f))
             }
+            VisualEffectType.FOOTSTEP_DUST -> Unit
             else -> {
                 drawCircle(eColor.copy(alpha = t * 0.7f), ef.radius * tile * 0.7f, Offset(ex, ey))
             }

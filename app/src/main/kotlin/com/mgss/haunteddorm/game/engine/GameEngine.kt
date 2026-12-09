@@ -189,6 +189,8 @@ class GameEngine(
         survivor.vy = 0f
         survivor.isMoving = false
         survivor.walkPhase = 0f
+        survivor.walkBlend = 0f
+        survivor.stepDustAccum = 0f
         survivor.path.clear()
         survivor.x = room.bedPos.x + 0.5f
         survivor.y = room.bedPos.y + 0.5f
@@ -314,9 +316,13 @@ class GameEngine(
 
         val curSpeed = hypot(player.vx, player.vy)
         if (curSpeed > 0.04f) {
+            val prevX = player.x
+            val prevY = player.y
             moveEntityContinuously(player, player.vx * dt, player.vy * dt, allowEmptyRooms = true)
-            player.isMoving = true
-            player.walkPhase += dt * (curSpeed / speed) * 14f
+            val actualDx = player.x - prevX
+            val actualDy = player.y - prevY
+            val movedDist = hypot(actualDx, actualDy)
+            updateSurvivorWalkAnim(player, movedDist, actualDx, actualDy, dt)
             if (abs(player.vx) > 0.15f) {
                 player.facingLeft = player.vx < 0f
             }
@@ -337,7 +343,7 @@ class GameEngine(
             return
         }
 
-        player.isMoving = false
+        updateSurvivorWalkAnim(player, 0f, 0f, 0f, dt)
     }
 
     private fun moveEntityContinuously(
@@ -486,15 +492,15 @@ class GameEngine(
         dt: Float,
         allowedRooms: Set<Int>
     ) {
+        val prevX = survivor.x
+        val prevY = survivor.y
         var budget = speed * dt
-        var moved = false
         while (budget > 0f && survivor.path.isNotEmpty()) {
             val next = survivor.path.first()
             val curTile = GridPos(survivor.x.toInt(), survivor.y.toInt())
             if (next != curTile && !GridPathfinder.canStep(state, curTile, next, allowedRooms)) {
                 survivor.path.clear()
-                survivor.isMoving = false
-                return
+                break
             }
             val tx = next.x + 0.5f
             val ty = next.y + 0.5f
@@ -504,7 +510,6 @@ class GameEngine(
             if (abs(dx) > 0.01f) {
                 survivor.facingLeft = dx < 0f
             }
-            moved = true
             if (dist <= budget) {
                 survivor.x = tx
                 survivor.y = ty
@@ -516,9 +521,48 @@ class GameEngine(
                 budget = 0f
             }
         }
-        survivor.isMoving = moved
-        if (moved) {
-            survivor.walkPhase += dt * 13f
+        val actualDx = survivor.x - prevX
+        val actualDy = survivor.y - prevY
+        updateSurvivorWalkAnim(survivor, hypot(actualDx, actualDy), actualDx, actualDy, dt)
+    }
+
+    private fun updateSurvivorWalkAnim(
+        survivor: SurvivorState,
+        movedDist: Float,
+        dirX: Float,
+        dirY: Float,
+        dt: Float
+    ) {
+        val actuallyMoving = movedDist > 0.002f
+        survivor.isMoving = actuallyMoving
+        val targetBlend = if (actuallyMoving) 1f else 0f
+        val alpha = (1f - exp(-14f * dt)).coerceIn(0f, 1f)
+        survivor.walkBlend += (targetBlend - survivor.walkBlend) * alpha
+        if (!actuallyMoving && survivor.walkBlend < 0.01f) {
+            survivor.walkBlend = 0f
+        }
+        if (actuallyMoving) {
+            survivor.walkPhase += movedDist * 2.55f
+            survivor.stepDustAccum += movedDist
+            if (survivor.stepDustAccum >= 0.85f) {
+                survivor.stepDustAccum -= 0.85f
+                if (state.effects.size < 48) {
+                    val nx = dirX / movedDist
+                    val ny = dirY / movedDist
+                    state.effects.add(
+                        VisualEffect(
+                            id = nextId(),
+                            type = VisualEffectType.FOOTSTEP_DUST,
+                            x = survivor.x - nx * 0.12f,
+                            y = survivor.y + 0.24f - ny * 0.06f,
+                            radius = 0.16f,
+                            colorHex = 0xFFCBD5E1L,
+                            life = 0.26f,
+                            maxLife = 0.26f
+                        )
+                    )
+                }
+            }
         }
     }
 

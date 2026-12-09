@@ -92,7 +92,9 @@ data class SurvivorState(
     var vy: Float = 0f,
     var facingLeft: Boolean = false,
     var walkPhase: Float = 0f,
-    var isMoving: Boolean = false
+    var isMoving: Boolean = false,
+    var walkBlend: Float = 0f,
+    var stepDustAccum: Float = 0f
 )
 
 data class GhostStateData(
@@ -168,7 +170,8 @@ enum class VisualEffectType {
     LEVEL_UP_RING,
     TESLA_ARC,
     MINE_BLAST,
-    HOLY_HEAL
+    HOLY_HEAL,
+    FOOTSTEP_DUST
 }
 
 data class VisualEffect(
