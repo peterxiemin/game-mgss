@@ -30,6 +30,8 @@ class AppUpdaterTest {
         assertFalse(AppVersionComparator.isNewerVersion("1.0.0-beta.1", "1.0.0"))
         assertTrue(AppVersionComparator.isNewerVersion("1.0.1-rc.1", "1.0.0"))
         assertTrue(AppVersionComparator.isNewerVersion("1.0.0-rc.1", "1.0.0-beta.2"))
+        assertTrue(AppVersionComparator.isNewerVersion("1.0.1", "1.0.1-debug"))
+        assertFalse(AppVersionComparator.isNewerVersion("1.0.0", "1.0.1-debug"))
     }
 
     @Test
