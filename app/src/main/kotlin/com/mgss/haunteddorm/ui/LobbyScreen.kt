@@ -1011,6 +1011,23 @@ private fun AppUpdateDialog(
                     color = DormTokens.TextSecondary,
                     fontSize = 12.sp
                 )
+                if (BuildConfig.DEBUG) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        color = DormTokens.CardElevated,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, DormTokens.WarningAmber.copy(alpha = 0.55f))
+                    ) {
+                        Text(
+                            text = "当前为 Debug 调试版（包名已独立），安装 GitHub Releases 正式版将作为独立应用安装，不会覆盖调试版。",
+                            color = DormTokens.WarningAmber,
+                            fontSize = 11.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(12.dp))
 
                 when (state) {
