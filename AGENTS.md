@@ -8,7 +8,27 @@
   - **禁止直接 `git push origin main`**，所有改动必须通过 Pull Request 合入。
   - **禁止 force push 与删除 `main`**。
   - **必须通过 CI 检查**：`test-and-build`（来自 `.github/workflows/ci.yml`）通过后才允许合并；管理员同样受约束（`enforce_admins: true`）。
-  - 合入方式使用 **Squash Merge**，并在合并后删除源分支（仓库已启用 `delete_branch_on_merge`）。
+  - 仓库已开启 **Auto-Merge**（`allow_auto_merge: true`）与合并后自动删除源分支（`delete_branch_on_merge: true`），合入方式使用 **Squash Merge**。
+
+## 1.5 并行开发与多 Agent 隔离规范 (`git worktree`)
+
+- **严禁多个 Agent / 会话共享主目录同时切分支或暂存提交**：当主目录 `/home/xiemin/Downloads/game-mgss` 有其他会话的未提交改动，或需要并行开展多个任务时，禁止在主目录执行 `git checkout` / `git add -A` / `git pull --rebase`。
+- **并行任务必须使用独立 `git worktree`**：
+  ```bash
+  git fetch origin main
+  git worktree add ../game-mgss-wt-<topic> -b <feat|fix|chore>/<topic> origin/main
+  ```
+  后续所有文件编辑、本地测试、`git commit` 与 `git push` 均在 `../game-mgss-wt-<topic>` 目录内完成，确保各任务的工作区与 `HEAD` 完全隔离。
+- **落后分支更新**：当其他并行 PR 率先合入 `main` 导致当前 PR 落后时，执行：
+  ```bash
+  gh pr update-branch <PR_NUMBER> --repo peterxiemin/game-mgss
+  ```
+  待 `test-and-build` 重新跑绿后即会自动完成合并。
+- **完成后清理 worktree**：
+  ```bash
+  git worktree remove ../game-mgss-wt-<topic>
+  git fetch origin --prune
+  ```
 
 ## 2. 版本号自动递增规则
 
@@ -25,10 +45,11 @@
 
 ## 3. Agent 标准发布流程 (SOP)
 
-1. **新建工作分支**（切勿直接在 `main` 提交）：
+1. **新建隔离 worktree 分支**（切勿直接在 `main` 提交，也不要在脏工作区切换分支）：
    ```bash
-   git checkout main && git pull --ff-only origin main
-   git checkout -b <feat|fix|chore>/<topic>
+   git fetch origin main
+   git worktree add ../game-mgss-wt-<topic> -b <feat|fix|chore>/<topic> origin/main
+   cd ../game-mgss-wt-<topic>
    ```
 2. **本地开发与必须通过的验证**：
    ```bash
@@ -48,11 +69,17 @@
      - `./gradlew testDebugUnitTest assembleDebug --no-daemon` passed
      EOF
      ```
-4. **等待 CI 并合并**：
+4. **开启 Auto-Merge 并等待合并（并行 PR 落后时自动/手动刷新分支）**：
    ```bash
+   gh pr merge <PR_NUMBER> --repo peterxiemin/game-mgss --auto --squash --delete-branch
    gh pr checks <PR_NUMBER> --repo peterxiemin/game-mgss --watch
-   gh pr merge <PR_NUMBER> --repo peterxiemin/game-mgss --squash --delete-branch
-   git checkout main && git pull --ff-only origin main
+   # 若期间有其他 PR 先合入 main 导致分支过期：
+   # gh pr update-branch <PR_NUMBER> --repo peterxiemin/game-mgss
+   ```
+   合并完成后返回主目录并清理 worktree：
+   ```bash
+   git worktree remove ../game-mgss-wt-<topic>
+   git fetch origin --prune
    ```
 5. **确认自动发版与 App 内更新可用**：
    ```bash
