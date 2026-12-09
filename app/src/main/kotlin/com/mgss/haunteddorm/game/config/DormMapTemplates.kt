@@ -7,15 +7,16 @@ import com.mgss.haunteddorm.game.model.MetaBonuses
 import com.mgss.haunteddorm.game.model.RoomShapeType
 import com.mgss.haunteddorm.game.model.RoomState
 import com.mgss.haunteddorm.game.model.TileType
+import com.mgss.haunteddorm.game.model.WallSegment
 
 /**
- * 经典 16 间异形多联骨牌宿舍地图模板（36 × 44 格）。
+ * 经典 16 间异形多联骨牌宿舍地图模板（36 × 35 格）。
  * 后续新增地图或修改房间形状、床位、门朝向只需编辑本文件。
  */
 object DormMapTemplates {
 
     const val MAP_WIDTH = 36
-    const val MAP_HEIGHT = 44
+    const val MAP_HEIGHT = 35
     val GHOST_SPAWN_POS = GridPos(18, 4)
 
     data class BuiltMap(
@@ -152,7 +153,7 @@ object DormMapTemplates {
         )
     )
 
-    fun createClassic16RoomMap(metaBonuses: MetaBonuses = MetaBonuses()): BuiltMap {
+    fun createClassic16RoomMap(@Suppress("UNUSED_PARAMETER") metaBonuses: MetaBonuses = MetaBonuses()): BuiltMap {
         val tiles = Array(MAP_WIDTH) { x ->
             Array(MAP_HEIGHT) { y ->
                 if (x == 0 || y == 0 || x == MAP_WIDTH - 1 || y == MAP_HEIGHT - 1) {
@@ -174,7 +175,7 @@ object DormMapTemplates {
             }
         }
 
-        val doorLv1Hp = GameBalanceConfig.doorDef(1).maxHp * metaBonuses.doorHpMultiplier
+        val doorLv1Hp = GameBalanceConfig.doorDef(1).maxHp
         val rooms = mutableListOf<RoomState>()
 
         for (bp in CLASSIC_BLUEPRINTS) {
@@ -193,6 +194,7 @@ object DormMapTemplates {
                 isClosed = false,
                 isBroken = false
             )
+            val wallSegments = computeWallSegments(bp.tiles, doorState)
             rooms.add(
                 RoomState(
                     id = bp.id,
@@ -202,7 +204,8 @@ object DormMapTemplates {
                     door = doorState,
                     bedPos = bp.bedPos,
                     bedLevel = 1,
-                    isCrossfireRoom = bp.isCrossfireRoom
+                    isCrossfireRoom = bp.isCrossfireRoom,
+                    wallSegments = wallSegments
                 )
             )
         }
@@ -264,5 +267,24 @@ object DormMapTemplates {
             }
         }
         return errors
+    }
+
+    private fun computeWallSegments(floorTiles: Set<GridPos>, door: DoorState): List<WallSegment> {
+        val segs = ArrayList<WallSegment>(floorTiles.size * 2)
+        for (pos in floorTiles) {
+            if (GridPos(pos.x, pos.y - 1) !in floorTiles && !(pos == door.insidePos && door.doorSide == DoorSide.TOP)) {
+                segs.add(WallSegment(pos.x, pos.y, pos.x + 1, pos.y))
+            }
+            if (GridPos(pos.x, pos.y + 1) !in floorTiles && !(pos == door.insidePos && door.doorSide == DoorSide.BOTTOM)) {
+                segs.add(WallSegment(pos.x, pos.y + 1, pos.x + 1, pos.y + 1))
+            }
+            if (GridPos(pos.x - 1, pos.y) !in floorTiles && !(pos == door.insidePos && door.doorSide == DoorSide.LEFT)) {
+                segs.add(WallSegment(pos.x, pos.y, pos.x, pos.y + 1))
+            }
+            if (GridPos(pos.x + 1, pos.y) !in floorTiles && !(pos == door.insidePos && door.doorSide == DoorSide.RIGHT)) {
+                segs.add(WallSegment(pos.x + 1, pos.y, pos.x + 1, pos.y + 1))
+            }
+        }
+        return segs
     }
 }

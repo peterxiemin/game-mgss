@@ -19,8 +19,11 @@ object GridPathfinder {
         0 to -1
     )
 
-    fun findRoomAt(state: GameState, pos: GridPos): RoomState? =
-        state.rooms.firstOrNull { pos in it.floorTiles }
+    fun findRoomAt(state: GameState, pos: GridPos): RoomState? {
+        if (pos.x !in 0 until state.mapWidth || pos.y !in 0 until state.mapHeight) return null
+        val rid = state.roomGrid[pos.y * state.mapWidth + pos.x]
+        return if (rid >= 0) state.roomByIdMap[rid] else null
+    }
 
     fun isWalkableTile(
         state: GameState,

@@ -261,8 +261,12 @@ class GameSimulationTest {
         }
         val maxGold = engine.state.survivors.maxOf { it.totalGoldEarned }
         assertTrue(
-            "Expected ghost Lv>=2 or game concluded; phase=${engine.state.phase}, maxLv=${engine.state.ghost.maxLevelReached}, elapsed=${engine.state.elapsedSeconds}, sleeping=${engine.state.survivors.count { it.isSleeping }}",
-            engine.state.ghost.maxLevelReached >= 2 || engine.state.phase != GamePhase.PLAYING
+            "Ghost must reach at least Lv.3 in 240s simulation; maxLv=${engine.state.ghost.maxLevelReached}, elapsed=${engine.state.elapsedSeconds}",
+            engine.state.ghost.maxLevelReached >= 3
+        )
+        assertTrue(
+            "Match must last > 45s (no 25s Lv.1 insta-kill); elapsed=${engine.state.elapsedSeconds}, phase=${engine.state.phase}",
+            engine.state.elapsedSeconds > 45f
         )
         assertTrue(
             "Expected AI survivors to earn coins; maxGold=$maxGold, phase=${engine.state.phase}, elapsed=${engine.state.elapsedSeconds}",
@@ -388,9 +392,21 @@ class GameSimulationTest {
         val store = MetaProgressStore(InMemoryKeyValueStore())
         val initialCoins = store.honeyBadgerCoins
         assertTrue(store.tryPurchaseUpgrade(HoneyBadgerUpgradeType.INITIAL_GOLD))
+        assertTrue(store.tryPurchaseUpgrade(HoneyBadgerUpgradeType.ENERGY_DISCOUNT))
         assertTrue(store.honeyBadgerCoins < initialCoins)
         val bonuses = store.computeMetaBonuses()
         assertEquals(20, bonuses.initialGoldBonus)
+
+        // 验证局外强化仅对人类玩家生效，AI 不白嫖；且电力折扣仅对科技建筑生效
+        val playerEngine = GameEngine(
+            MatchConfig(isSpectatorMode = false),
+            metaBonuses = bonuses,
+            random = Random(3)
+        )
+        assertEquals(40.0, playerEngine.state.survivors[0].coins, 0.01)
+        assertEquals(20.0, playerEngine.state.survivors[1].coins, 0.01)
+        assertEquals(16, GameBalanceConfig.buildCost(BuildingType.TURRET, 6, bonuses.energyCostMultiplier).second)
+        assertEquals(58, GameBalanceConfig.buildCost(BuildingType.ENERGY_SHIELD, 1, bonuses.energyCostMultiplier).second)
 
         val greedyEngine = GameEngine(
             MatchConfig(isSpectatorMode = true, survivorStrategyId = "greedy", ghostStrategyId = "weakest_hunter", rulesPolicyId = "turbo_rules"),
@@ -398,7 +414,7 @@ class GameSimulationTest {
             random = Random(5)
         )
         assertEquals(180f, greedyEngine.state.survivalLimitSeconds, 0.01f)
-        assertEquals(40.0, greedyEngine.state.survivors.first().coins, 0.01)
+        assertEquals(20.0, greedyEngine.state.survivors.first().coins, 0.01)
 
         repeat(2400) { greedyEngine.step(0.05f) }
         val maxGold = greedyEngine.state.survivors.maxOf { it.totalGoldEarned }
@@ -408,7 +424,7 @@ class GameSimulationTest {
         )
 
         // 验证相机平移与多倍率缩放边界（最高 2.60f）
-        val cam = CameraController(36, 44)
+        val cam = CameraController(DormMapTemplates.MAP_WIDTH, DormMapTemplates.MAP_HEIGHT)
         cam.updateViewport(1080f, 1920f, 18f, 12f)
         val xBefore = cam.offsetX
         cam.panBy(-250f, -300f)
@@ -596,5 +612,73 @@ class GameSimulationTest {
         assertTrue("2 Lv.1 turrets + Lv.1 door must repel Lv.1 ghost", retreatedOrDied)
         assertFalse("C3 Lv.1 door must not break against Lv.1 ghost", roomC3.door.isBroken)
         assertTrue("Player must survive early defense", player.isAlive)
+    }
+
+    @Test
+    fun ac4_shockDisablesFrostAndTeslaAndSpectatorGrantsZeroReward() {
+        val engine = GameEngine(MatchConfig(isSpectatorMode = true), random = Random(77))
+        val roomB2 = engine.state.rooms.first { it.label == "B2" }
+        val roomC2 = engine.state.rooms.first { it.label == "C2" }
+        val s1 = engine.state.survivors[0]
+        val s2 = engine.state.survivors[1]
+
+        roomB2.ownerSurvivorId = s1.id
+        roomB2.door.isClosed = true
+        s1.roomId = roomB2.id
+        s1.isSleeping = true
+        s1.coins = 5000.0
+        s1.energy = 1000.0
+
+        roomC2.ownerSurvivorId = s2.id
+        roomC2.door.isClosed = true
+        s2.roomId = roomC2.id
+        s2.isSleeping = true
+        s2.coins = 5000.0
+        s2.energy = 1000.0
+
+        for (idx in 2 until engine.state.survivors.size) {
+            val s = engine.state.survivors[idx]
+            val r = engine.state.rooms[idx + 6]
+            r.ownerSurvivorId = s.id
+            r.door.isClosed = true
+            s.roomId = r.id
+            s.isSleeping = true
+            s.x = r.bedPos.x + 0.5f
+            s.y = r.bedPos.y + 0.5f
+        }
+
+        val b2Tiles = roomB2.buildableTiles()
+        assertTrue(engine.tryBuild(roomB2.id, BuildingType.TURRET, b2Tiles[0]))
+        assertTrue(engine.tryBuild(roomB2.id, BuildingType.FROST_TURRET, b2Tiles[1]))
+        assertTrue(engine.tryBuild(roomB2.id, BuildingType.TESLA_COIL, b2Tiles[2]))
+
+        val c2Tiles = roomC2.buildableTiles()
+        assertTrue(engine.tryBuild(roomC2.id, BuildingType.FROST_TURRET, c2Tiles[0]))
+        assertTrue(engine.tryBuild(roomC2.id, BuildingType.EMP_JAMMER, c2Tiles[1]))
+
+        engine.state.phase = GamePhase.PLAYING
+        val g = engine.state.ghost
+        g.level = 5
+        g.maxLevelReached = 5
+        g.maxHp = 6500f
+        g.hp = 3500f
+        g.state = GhostState.ATTACKING_DOOR
+        g.targetRoomId = roomB2.id
+        g.x = roomB2.door.outsidePos.x + 0.5f
+        g.y = roomB2.door.outsidePos.y + 0.5f
+        g.shockCooldown = 0f
+        g.attackDurationOnCurrentDoor = 4.0f
+
+        engine.step(0.05f)
+        assertTrue("Turret in B2 should be disabled by Shock", roomB2.buildingAt(b2Tiles[0])!!.disabledTimer > 0f)
+        assertTrue("Frost turret in B2 should be disabled by Shock", roomB2.buildingAt(b2Tiles[1])!!.disabledTimer > 0f)
+        assertTrue("Tesla coil in B2 should be disabled by Shock", roomB2.buildingAt(b2Tiles[2])!!.disabledTimer > 0f)
+        assertEquals("EMP jammer must protect C2 frost turret", 0f, roomC2.buildingAt(c2Tiles[0])!!.disabledTimer, 0.001f)
+
+        // 观战模式胜利不发放蜜獾币
+        engine.state.elapsedSeconds = engine.state.survivalLimitSeconds - 0.05f
+        repeat(3) { engine.step(0.05f) }
+        assertEquals(GamePhase.VICTORY, engine.state.phase)
+        assertEquals(0, engine.state.rewardCoinsGranted)
     }
 }

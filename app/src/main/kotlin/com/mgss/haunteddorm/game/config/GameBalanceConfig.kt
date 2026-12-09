@@ -23,7 +23,10 @@ object GameBalanceConfig {
 
     // 猛鬼行为阈值常数
     const val GHOST_BASE_MOVE_SPEED = 3.35f
-    const val GHOST_RETREAT_HEAL_PER_SEC_RATIO = 0.12f
+    const val GHOST_RETREAT_SPEED_MULT = 1.45f
+    const val GHOST_RETREAT_DMG_REDUCTION = 0.60f
+    const val GHOST_PASSIVE_XP_RATIO_PER_SEC = 0.015f
+    const val GHOST_RETREAT_HEAL_PER_SEC_RATIO = 0.14f
     const val GHOST_LEVEL_UP_HEAL_RATIO = 0.30f
     const val GHOST_RAGE_DURATION = 4.0f
     const val GHOST_RAGE_COOLDOWN = 22.0f
@@ -137,18 +140,18 @@ object GameBalanceConfig {
 
     // ---- 3. 炮台 Lv1–Lv12（前期易防守退鬼，Lv5+ 需游戏机前置） ----
     val TURRET_LEVELS: List<TurretLevelDef> = listOf(
-        TurretLevelDef(1, "扫帚炮台", 8, 0, 7f, 4.8f, 0.85f, 0),
-        TurretLevelDef(2, "铲铲炮台", 16, 0, 14f, 5.1f, 0.82f, 0),
-        TurretLevelDef(3, "鱼叉炮台", 32, 0, 28f, 5.4f, 0.80f, 0),
-        TurretLevelDef(4, "喷射水枪", 64, 0, 56f, 5.7f, 0.78f, 0),
-        TurretLevelDef(5, "高压水枪", 256, 0, 112f, 6.0f, 0.75f, 1),
-        TurretLevelDef(6, "气泡发射器", 512, 16, 224f, 6.3f, 0.72f, 1),
-        TurretLevelDef(7, "魔力气泡机", 1024, 32, 448f, 6.7f, 0.70f, 2),
-        TurretLevelDef(8, "激光发射器", 2048, 64, 896f, 7.1f, 0.68f, 2),
-        TurretLevelDef(9, "圣光炮台", 4096, 128, 1792f, 7.5f, 0.65f, 3),
-        TurretLevelDef(10, "粒子炮", 8192, 256, 3584f, 7.9f, 0.62f, 4),
-        TurretLevelDef(11, "等离子炮", 16384, 512, 7168f, 8.3f, 0.58f, 5),
-        TurretLevelDef(12, "终极湮灭炮", 32768, 1024, 14336f, 8.8f, 0.55f, 6)
+        TurretLevelDef(1, "扫帚炮台", 8, 0, 7f, 4.0f, 0.90f, 0),
+        TurretLevelDef(2, "铲铲炮台", 16, 0, 14f, 4.3f, 0.86f, 0),
+        TurretLevelDef(3, "鱼叉炮台", 32, 0, 28f, 4.6f, 0.83f, 0),
+        TurretLevelDef(4, "喷射水枪", 64, 0, 56f, 5.0f, 0.80f, 0),
+        TurretLevelDef(5, "高压水枪", 256, 0, 112f, 5.4f, 0.76f, 1),
+        TurretLevelDef(6, "气泡发射器", 512, 16, 224f, 5.8f, 0.73f, 1),
+        TurretLevelDef(7, "魔力气泡机", 1024, 32, 448f, 6.2f, 0.70f, 2),
+        TurretLevelDef(8, "激光发射器", 2048, 64, 896f, 6.6f, 0.67f, 2),
+        TurretLevelDef(9, "圣光炮台", 4096, 128, 1792f, 7.0f, 0.64f, 3),
+        TurretLevelDef(10, "粒子炮", 8192, 256, 3584f, 7.4f, 0.61f, 4),
+        TurretLevelDef(11, "等离子炮", 16384, 512, 7168f, 7.8f, 0.58f, 5),
+        TurretLevelDef(12, "终极湮灭炮", 32768, 1024, 14336f, 8.2f, 0.55f, 6)
     )
 
     // ---- 4. 游戏机 Lv1–Lv6（电力来源） ----
@@ -198,18 +201,18 @@ object GameBalanceConfig {
 
     // ---- 8. 猛鬼（猎梦者）Lv1–Lv12 平滑成长曲线 ----
     val GHOST_LEVELS: List<GhostLevelDef> = listOf(
-        GhostLevelDef(1, 210f, 10f, 220f, 10f, 0.00f),
-        GhostLevelDef(2, 420f, 18f, 380f, 14f, 0.10f),
-        GhostLevelDef(3, 860f, 34f, 680f, 20f, 0.20f),
-        GhostLevelDef(4, 1750f, 64f, 1150f, 28f, 0.30f),
-        GhostLevelDef(5, 3500f, 120f, 1950f, 40f, 0.42f),
-        GhostLevelDef(6, 7000f, 230f, 3300f, 56f, 0.54f),
-        GhostLevelDef(7, 14000f, 440f, 5800f, 80f, 0.66f),
-        GhostLevelDef(8, 28000f, 840f, 10200f, 115f, 0.78f),
-        GhostLevelDef(9, 56000f, 1600f, 18000f, 165f, 0.90f),
-        GhostLevelDef(10, 110000f, 3000f, 32000f, 240f, 1.02f),
-        GhostLevelDef(11, 210000f, 5600f, 56000f, 350f, 1.14f),
-        GhostLevelDef(12, 380000f, 9800f, 999999f, 500f, 1.26f)
+        GhostLevelDef(1, 340f, 10f, 175f, 10f, 0.00f),
+        GhostLevelDef(2, 680f, 20f, 290f, 16f, 0.12f),
+        GhostLevelDef(3, 1380f, 38f, 490f, 24f, 0.24f),
+        GhostLevelDef(4, 2800f, 70f, 840f, 34f, 0.36f),
+        GhostLevelDef(5, 5600f, 132f, 1450f, 48f, 0.48f),
+        GhostLevelDef(6, 11200f, 245f, 2500f, 68f, 0.60f),
+        GhostLevelDef(7, 22400f, 450f, 4300f, 96f, 0.72f),
+        GhostLevelDef(8, 44800f, 830f, 7400f, 135f, 0.84f),
+        GhostLevelDef(9, 88000f, 1520f, 12800f, 190f, 0.96f),
+        GhostLevelDef(10, 170000f, 2800f, 22000f, 270f, 1.08f),
+        GhostLevelDef(11, 325000f, 5100f, 38000f, 380f, 1.20f),
+        GhostLevelDef(12, 600000f, 9200f, 999999f, 500f, 1.32f)
     )
 
     fun bedDef(level: Int): BedLevelDef = BED_LEVELS[(level - 1).coerceIn(0, BED_LEVELS.lastIndex)]
@@ -230,7 +233,8 @@ object GameBalanceConfig {
             BuildingType.COPPER_MINE -> mineDef(level).let { it.coinCost to it.energyCost }
             else -> TECH_DEFS[type]?.let { it.coinCost to it.energyCost } ?: (0 to 0)
         }
-        val adjustedEnergy = if (rawEnergy == 0) 0 else kotlin.math.max(1, (rawEnergy * energyCostMult).toInt())
+        val effectiveMult = if (type.category == com.mgss.haunteddorm.game.model.BuildingCategory.TECH) energyCostMult else 1f
+        val adjustedEnergy = if (rawEnergy == 0) 0 else kotlin.math.max(1, (rawEnergy * effectiveMult).toInt())
         return coins to adjustedEnergy
     }
 }
