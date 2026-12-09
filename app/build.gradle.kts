@@ -12,15 +12,46 @@ if (keystorePropsFile.isFile) {
   keystorePropsFile.inputStream().use { keystoreProps.load(it) }
 }
 
+val versionProps = Properties()
+val versionPropsFile = rootProject.file("version.properties")
+if (versionPropsFile.isFile) {
+  versionPropsFile.inputStream().use { versionProps.load(it) }
+}
+
+fun computeCodeFromSemVer(versionName: String): Int? {
+  val parts = versionName.trim().removePrefix("v").removePrefix("V").split(".")
+  if (parts.isEmpty()) return null
+  val major = parts.getOrNull(0)?.takeWhile { it.isDigit() }?.toIntOrNull() ?: return null
+  val minor = parts.getOrNull(1)?.takeWhile { it.isDigit() }?.toIntOrNull() ?: 0
+  val patch = parts.getOrNull(2)?.takeWhile { it.isDigit() }?.toIntOrNull() ?: 0
+  return major * 10000 + minor * 100 + patch
+}
+
+val propVersionName = providers.gradleProperty("versionName").orNull
+val envVersionName = providers.environmentVariable("MGSS_VERSION_NAME").orNull
+val resolvedVersionName = propVersionName?.takeIf { it.isNotBlank() }
+  ?: envVersionName?.takeIf { it.isNotBlank() }
+  ?: versionProps.getProperty("VERSION_NAME")?.trim()?.takeIf { it.isNotBlank() }
+  ?: "1.0.0"
+
+val propVersionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull()
+val envVersionCode = providers.environmentVariable("MGSS_VERSION_CODE").orNull?.toIntOrNull()
+val resolvedVersionCode = propVersionCode
+  ?: envVersionCode
+  ?: if (propVersionName != null || envVersionName != null) computeCodeFromSemVer(resolvedVersionName) else null
+  ?: versionProps.getProperty("VERSION_CODE")?.trim()?.toIntOrNull()
+  ?: computeCodeFromSemVer(resolvedVersionName)
+  ?: 10000
+
 val releaseStorePath = keystoreProps.getProperty("storeFile")
-  ?: System.getenv("MGSS_KEYSTORE_PATH")
+  ?: providers.environmentVariable("MGSS_KEYSTORE_PATH").orNull
 val releaseStoreFile = releaseStorePath?.let { rootProject.file(it) }
 val releaseStorePassword = keystoreProps.getProperty("storePassword")
-  ?: System.getenv("MGSS_KEYSTORE_PASSWORD")
+  ?: providers.environmentVariable("MGSS_KEYSTORE_PASSWORD").orNull
 val releaseKeyAlias = keystoreProps.getProperty("keyAlias")
-  ?: System.getenv("MGSS_KEY_ALIAS")
+  ?: providers.environmentVariable("MGSS_KEY_ALIAS").orNull
 val releaseKeyPassword = keystoreProps.getProperty("keyPassword")
-  ?: System.getenv("MGSS_KEY_PASSWORD")
+  ?: providers.environmentVariable("MGSS_KEY_PASSWORD").orNull
 
 val hasReleaseSigning = releaseStoreFile?.isFile == true &&
   !releaseStorePassword.isNullOrBlank() &&
@@ -34,8 +65,8 @@ android {
     applicationId = "com.mgss.haunteddorm"
     minSdk = 26
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0.0"
+    versionCode = resolvedVersionCode
+    versionName = resolvedVersionName
     buildConfigField("String", "GITHUB_OWNER", "\"peterxiemin\"")
     buildConfigField("String", "GITHUB_REPO", "\"game-mgss\"")
   }

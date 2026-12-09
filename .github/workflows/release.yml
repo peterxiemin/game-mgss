@@ -2,13 +2,26 @@ name: Release Android APK
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
     inputs:
-      tag:
-        description: 'Release tag (e.g. v1.0.0)'
+      bump:
+        description: 'Version increment mode'
+        type: choice
         required: true
+        default: auto
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+
+concurrency:
+  group: release-android-apk
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -17,25 +30,108 @@ jobs:
   build-and-release:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (full history & tags)
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine release version
+        id: ver
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          LAST_TAG="$(git tag --list 'v*' --sort=-v:refname | head -n 1 || true)"
+
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ]; then
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            python3 scripts/compute-next-version.py \
+              --tag-mode "$REF_NAME" \
+              --github-output "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_NAME" = "main" ]; then
+            HEAD_MSG="$(git log -1 --pretty=%B)"
+            if echo "$HEAD_MSG" | grep -q '\[skip release\]'; then
+              echo "Skipping release because commit message contains [skip release]."
+              echo "should_release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            if [ -n "$LAST_TAG" ]; then
+              CHANGED_APP="$(git diff --name-only "$LAST_TAG"..HEAD -- app/ build.gradle.kts settings.gradle.kts gradle/ || true)"
+              if [ -z "$CHANGED_APP" ]; then
+                echo "No app/build changes since $LAST_TAG; skipping release."
+                echo "should_release=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              RANGE="${LAST_TAG}..HEAD"
+            else
+              LAST_TAG="v0.0.0"
+              RANGE="HEAD"
+            fi
+
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            python3 scripts/compute-next-version.py \
+              --current-tag "$LAST_TAG" \
+              --commits-range "$RANGE" \
+              --bump auto \
+              --github-output "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # workflow_dispatch
+          if [ -n "$LAST_TAG" ]; then
+            RANGE="${LAST_TAG}..HEAD"
+          else
+            LAST_TAG="v0.0.0"
+            RANGE="HEAD"
+          fi
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+          python3 scripts/compute-next-version.py \
+            --current-tag "$LAST_TAG" \
+            --commits-range "$RANGE" \
+            --bump "${INPUT_BUMP:-auto}" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Check existing release
+        id: check_rel
+        if: steps.ver.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; skipping."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up JDK 17
+        if: steps.ver.outputs.should_release == 'true' && steps.check_rel.outputs.exists == 'false'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Setup Gradle
+        if: steps.ver.outputs.should_release == 'true' && steps.check_rel.outputs.exists == 'false'
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Make gradlew executable
-        run: chmod +x gradlew
-
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+        if: steps.ver.outputs.should_release == 'true' && steps.check_rel.outputs.exists == 'false'
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_*.py' -v
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest --no-daemon
 
       - name: Decode release keystore
+        if: steps.ver.outputs.should_release == 'true' && steps.check_rel.outputs.exists == 'false'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
@@ -46,36 +142,43 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
       - name: Build signed release APK
+        if: steps.ver.outputs.should_release == 'true' && steps.check_rel.outputs.exists == 'false'
         env:
           MGSS_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           MGSS_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           MGSS_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           MGSS_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon
+          VERSION_NAME: ${{ steps.ver.outputs.version_name }}
+          VERSION_CODE: ${{ steps.ver.outputs.version_code }}
+        run: |
+          ./gradlew assembleRelease \
+            -PversionName="${VERSION_NAME}" \
+            -PversionCode="${VERSION_CODE}" \
+            --no-daemon
 
       - name: Prepare release artifacts
-        id: prep
+        if: steps.ver.outputs.should_release == 'true' && steps.check_rel.outputs.exists == 'false'
         env:
-          INPUT_TAG: ${{ inputs.tag }}
+          TAG: ${{ steps.ver.outputs.tag }}
         run: |
-          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/haunted-dorm-${TAG}.apk"
           (cd dist && sha256sum "haunted-dorm-${TAG}.apk" > SHA256SUMS.txt)
           ls -lh dist
 
-      - name: Create or skip GitHub Release
+      - name: Publish GitHub Release
+        if: steps.ver.outputs.should_release == 'true' && steps.check_rel.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.prep.outputs.tag }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          VERSION_CODE: ${{ steps.ver.outputs.version_code }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; skipping duplicate upload."
-            exit 0
-          fi
           gh release create "$TAG" \
             "dist/haunted-dorm-${TAG}.apk" \
             "dist/SHA256SUMS.txt" \
+            --target "$GITHUB_SHA" \
             --title "$TAG 猛鬼宿舍 Android 正式版" \
+            --notes "### 猛鬼宿舍 (Haunted Dorm) Android $TAG (versionCode $VERSION_CODE)
+
+          由 GitHub Actions 自动构建并签名发布，支持大厅应用内一键检查更新与无缝覆盖安装。" \
             --generate-notes
