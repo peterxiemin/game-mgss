@@ -1,0 +1,213 @@
+{
+  "triage": {
+    "tier": "T3",
+    "reasons": [
+      "0->1 原生 Android 新应用",
+      "UI 与连续画布交互",
+      "契约与可插拔策略底座"
+    ],
+    "facts": {
+      "contract_change": true,
+      "unresolved_decision": true,
+      "new_app": true,
+      "cross_boundary": false,
+      "ui": true
+    }
+  },
+  "change_kind": "feature",
+  "summary": "猛鬼宿舍 Android 100%复刻与可插拔策略底座",
+  "source": {
+    "kind": "local_dir",
+    "provider": "local",
+    "title": "猛鬼宿舍 Android 100%复刻与可插拔策略底座"
+  },
+  "spec_path": "docs/mgss-android-v1/spec.md",
+  "spec_approved_blob": "08d8b971bc31521083a013ae399f74235f48cc47",
+  "scope_paths": [
+    "app/**",
+    "docs/**",
+    "gradle/**",
+    "build.gradle.kts",
+    "settings.gradle.kts",
+    "gradle.properties",
+    ".gitignore",
+    "gradlew",
+    "gradlew.bat"
+  ],
+  "repos": [
+    {
+      "alias": "game-mgss",
+      "role": "write",
+      "commit": "cad8be6bae56e78cec4b31c1b292245387e964f8"
+    }
+  ],
+  "checks": [
+    {
+      "id": "AC-1",
+      "required_levels": [
+        "L1"
+      ],
+      "covered_levels": [
+        "L1"
+      ],
+      "carrier": "in_process",
+      "stage": "pre_merge",
+      "status": "passed",
+      "trust": "trusted_runner",
+      "result": "16 间多联骨牌异形宿舍地图连通性与 12 级单调数值表校验全部通过（2/2 单测绿灯）",
+      "evidence": [
+        "docs/mgss-android-v1/verification.md",
+        "app/src/test/kotlin/com/mgss/haunteddorm/GameSimulationTest.kt"
+      ],
+      "evidence_commit": "cad8be6bae56e78cec4b31c1b292245387e964f8"
+    },
+    {
+      "id": "AC-2",
+      "required_levels": [
+        "L1",
+        "L2"
+      ],
+      "covered_levels": [
+        "L1",
+        "L2"
+      ],
+      "carrier": "in_process",
+      "stage": "pre_merge",
+      "status": "passed",
+      "trust": "trusted_runner",
+      "result": "倒计时寻路选房、全员入睡快进 3s、未上床超时猛鬼追击淘汰闭环通过",
+      "evidence": [
+        "docs/mgss-android-v1/verification.md",
+        "app/src/test/kotlin/com/mgss/haunteddorm/GameSimulationTest.kt"
+      ],
+      "evidence_commit": "cad8be6bae56e78cec4b31c1b292245387e964f8"
+    },
+    {
+      "id": "AC-3",
+      "required_levels": [
+        "L1",
+        "L2"
+      ],
+      "covered_levels": [
+        "L1",
+        "L2"
+      ],
+      "carrier": "in_process",
+      "stage": "pre_merge",
+      "status": "passed",
+      "trust": "trusted_runner",
+      "result": "双轨经济、升门回满血、50%出售返还、跨房交叉火力与ATM偷金及9种黑科技（含能量罩/倒刺/冰箱/粒子加速器/断头台）全部实跑验证通过",
+      "evidence": [
+        "docs/mgss-android-v1/verification.md",
+        "app/src/test/kotlin/com/mgss/haunteddorm/GameSimulationTest.kt"
+      ],
+      "evidence_commit": "cad8be6bae56e78cec4b31c1b292245387e964f8"
+    },
+    {
+      "id": "AC-4",
+      "required_levels": [
+        "L1",
+        "L2"
+      ],
+      "covered_levels": [
+        "L1",
+        "L2"
+      ],
+      "carrier": "in_process",
+      "stage": "pre_merge",
+      "status": "passed",
+      "trust": "trusted_runner",
+      "result": "240s 无头 AI 对局零异常无 NaN，CHASING_OUTSIDE 恢复巡逻、符咒打断狂暴眩晕、诱捕器定身撤退回血、破门入室淘汰、胜负与奖励结算验证通过",
+      "evidence": [
+        "docs/mgss-android-v1/verification.md",
+        "app/src/test/kotlin/com/mgss/haunteddorm/GameSimulationTest.kt"
+      ],
+      "evidence_commit": "cad8be6bae56e78cec4b31c1b292245387e964f8"
+    },
+    {
+      "id": "AC-5",
+      "required_levels": [
+        "L1",
+        "L2"
+      ],
+      "covered_levels": [
+        "L1",
+        "L2"
+      ],
+      "carrier": "in_process",
+      "stage": "pre_merge",
+      "status": "passed",
+      "trust": "trusted_runner",
+      "result": "多套舍友/猛鬼/规则策略可插拔切换生效，蜜獾商店永久强化持久化并加成新对局",
+      "evidence": [
+        "docs/mgss-android-v1/verification.md",
+        "app/src/test/kotlin/com/mgss/haunteddorm/GameSimulationTest.kt"
+      ],
+      "evidence_commit": "cad8be6bae56e78cec4b31c1b292245387e964f8"
+    },
+    {
+      "id": "AC-6",
+      "required_levels": [
+        "L3"
+      ],
+      "covered_levels": [
+        "L3"
+      ],
+      "carrier": "target_container",
+      "stage": "pre_merge",
+      "status": "passed",
+      "trust": "trusted_runner",
+      "result": "emulator-5554 (T3_Pixel_API36) 实装启动、单指平移大地图、建造面板与3x战斗态截图及零崩溃验证通过",
+      "evidence": [
+        "docs/mgss-android-v1/verification.md",
+        "docs/mgss-android-v1/actual/01_lobby_actual.png",
+        "docs/mgss-android-v1/actual/02_countdown_actual.png",
+        "docs/mgss-android-v1/actual/02b_panned_actual.png",
+        "docs/mgss-android-v1/actual/03_build_actual.png",
+        "docs/mgss-android-v1/actual/04_battle_actual.png"
+      ],
+      "visual_pairs": [
+        {
+          "label": "01_大厅主界面",
+          "viewport": "1080x2400",
+          "baseline_kind": "design",
+          "baseline": "docs/mgss-android-v1/design/01_lobby.png",
+          "actual": "docs/mgss-android-v1/actual/01_lobby_actual.png"
+        },
+        {
+          "label": "02_倒计时与大地图",
+          "viewport": "1080x2400",
+          "baseline_kind": "design",
+          "baseline": "docs/mgss-android-v1/design/02_countdown_map.png",
+          "actual": "docs/mgss-android-v1/actual/02_countdown_actual.png"
+        },
+        {
+          "label": "03_宿舍建造面板",
+          "viewport": "1080x2400",
+          "baseline_kind": "design",
+          "baseline": "docs/mgss-android-v1/design/03_build_sheet.png",
+          "actual": "docs/mgss-android-v1/actual/03_build_actual.png"
+        },
+        {
+          "label": "04_猛鬼战斗态",
+          "viewport": "1080x2400",
+          "baseline_kind": "design",
+          "baseline": "docs/mgss-android-v1/design/04_ghost_battle.png",
+          "actual": "docs/mgss-android-v1/actual/04_battle_actual.png"
+        }
+      ],
+      "evidence_commit": "cad8be6bae56e78cec4b31c1b292245387e964f8"
+    }
+  ],
+  "independent_review": {
+    "status": "passed",
+    "rounds": 2,
+    "reviewer": "blind-reviewer",
+    "permission": "readonly",
+    "summary": "Round 1 caught Ghost CHASING_OUTSIDE soft-lock and incomplete AC-3/AC-4 assertions; Round 2 verified fixes, 8/8 unit tests, clean lint/build, and refreshed BuildFacilitySheet emulator UI (VERDICT: PASS)."
+  },
+  "residual_risks": [
+    "对局结束结算弹窗已在 G1 视觉基线与单测胜负判定分别验证，未在模拟器上耗时跑满 360 秒实机弹窗截图",
+    "程序化音效已在异常降级路径验证，真机外放音质主观听感未做人工试听"
+  ]
+}

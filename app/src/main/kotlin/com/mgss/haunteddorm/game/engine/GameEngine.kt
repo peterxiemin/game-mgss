@@ -1,0 +1,1534 @@
+package com.mgss.haunteddorm.game.engine
+
+import com.mgss.haunteddorm.game.config.DormMapTemplates
+import com.mgss.haunteddorm.game.config.GameBalanceConfig
+import com.mgss.haunteddorm.game.model.BuildingInstance
+import com.mgss.haunteddorm.game.model.BuildingType
+import com.mgss.haunteddorm.game.model.FloatingText
+import com.mgss.haunteddorm.game.model.GameAlert
+import com.mgss.haunteddorm.game.model.GamePhase
+import com.mgss.haunteddorm.game.model.GameState
+import com.mgss.haunteddorm.game.model.GhostSkillType
+import com.mgss.haunteddorm.game.model.GhostState
+import com.mgss.haunteddorm.game.model.GhostStateData
+import com.mgss.haunteddorm.game.model.GridPos
+import com.mgss.haunteddorm.game.model.MatchConfig
+import com.mgss.haunteddorm.game.model.MetaBonuses
+import com.mgss.haunteddorm.game.model.Projectile
+import com.mgss.haunteddorm.game.model.RoomState
+import com.mgss.haunteddorm.game.model.SurvivorState
+import com.mgss.haunteddorm.game.model.TileType
+import com.mgss.haunteddorm.game.model.VisualEffect
+import com.mgss.haunteddorm.game.model.VisualEffectType
+import com.mgss.haunteddorm.game.strategy.GameRulesPolicy
+import com.mgss.haunteddorm.game.strategy.GhostStrategy
+import com.mgss.haunteddorm.game.strategy.StrategyRegistry
+import com.mgss.haunteddorm.game.strategy.SurvivorAction
+import com.mgss.haunteddorm.game.strategy.SurvivorStrategy
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sign
+import kotlin.random.Random
+
+/**
+ * 《猛鬼宿舍》核心固定步长模拟引擎（纯 Kotlin，支持真机 60fps 与 JVM 无头单测）。
+ */
+class GameEngine(
+    val config: MatchConfig = MatchConfig(),
+    val metaBonuses: MetaBonuses = MetaBonuses(),
+    private val soundSink: SoundSink = NoOpSoundSink,
+    private val random: Random = Random.Default
+) {
+    private val bodyRadius = 0.29f
+    private val survivorStrategy: SurvivorStrategy = StrategyRegistry.getSurvivorStrategy(config.survivorStrategyId)
+    private val ghostStrategy: GhostStrategy = StrategyRegistry.getGhostStrategy(config.ghostStrategyId)
+    private val rulesPolicy: GameRulesPolicy = StrategyRegistry.getRulesPolicy(config.rulesPolicyId)
+
+    val state: GameState
+
+    private var nextEntityId = 1
+    private var economyTickAccum = 0f
+    private var joystickDx = 0f
+    private var joystickDy = 0f
+    private var pathRepathTimer = 0f
+
+    init {
+        val map = DormMapTemplates.createClassic16RoomMap(metaBonuses)
+        val spawnStarts = listOf(
+            GridPos(16, 16), GridPos(19, 16), GridPos(15, 25),
+            GridPos(20, 25), GridPos(14, 15), GridPos(21, 15)
+        )
+        val avatarColors = listOf(
+            0xFF4ADE80L, 0xFF40C4FFL, 0xFFFFD54FL,
+            0xFFFF8A65L, 0xFFCE93D8L, 0xFFF48FB1L
+        )
+        val aiNames = listOf("学霸小绿", "双马尾小紫", "眼镜侠阿黄", "熬夜哥橙", "电竞妹粉", "卷王阿蓝")
+        val starterCoins = 20.0 + metaBonuses.initialGoldBonus
+
+        val survivors = mutableListOf<SurvivorState>()
+        for (i in 0 until 6) {
+            val isHumanPlayer = !config.isSpectatorMode && i == 0
+            val avatarIdx = if (isHumanPlayer) config.playerAvatarIndex else (i % 3)
+            val startPos = spawnStarts[i]
+            survivors.add(
+                SurvivorState(
+                    id = i + 1,
+                    name = if (isHumanPlayer) "我(${aiNames[avatarIdx]})" else aiNames[i],
+                    isPlayer = isHumanPlayer,
+                    avatarIndex = avatarIdx,
+                    colorHex = avatarColors[i],
+                    x = startPos.x + 0.5f,
+                    y = startPos.y + 0.5f,
+                    coins = starterCoins,
+                    energy = 0.0,
+                    aiThinkTimer = i * 0.07f,
+                    strategyId = config.survivorStrategyId
+                )
+            )
+        }
+
+        val ghostLv1 = GameBalanceConfig.ghostDef(1)
+        val ghost = GhostStateData(
+            x = map.ghostSpawnPos.x + 0.5f,
+            y = map.ghostSpawnPos.y + 0.5f,
+            level = 1,
+            maxLevelReached = 1,
+            hp = ghostLv1.maxHp,
+            maxHp = ghostLv1.maxHp,
+            xp = 0f,
+            xpToNext = ghostLv1.xpToNext,
+            atk = ghostLv1.atk,
+            moveSpeed = GameBalanceConfig.GHOST_BASE_MOVE_SPEED,
+            state = GhostState.WAITING
+        )
+
+        state = GameState(
+            mapWidth = map.width,
+            mapHeight = map.height,
+            tiles = map.tiles,
+            rooms = map.rooms,
+            survivors = survivors,
+            ghost = ghost,
+            ghostSpawnPos = map.ghostSpawnPos,
+            phase = GamePhase.COUNTDOWN,
+            countdownRemaining = GameBalanceConfig.COUNTDOWN_SECONDS,
+            survivalLimitSeconds = rulesPolicy.survivalVictorySeconds,
+            survivorStrategyId = config.survivorStrategyId,
+            ghostStrategyId = config.ghostStrategyId,
+            rulesPolicyId = config.rulesPolicyId
+        )
+
+        addAlert(
+            if (config.isSpectatorMode) "AI 观战中"
+            else "倒计时 30s · 找房上床",
+            isDanger = false,
+            duration = 3.5f
+        )
+    }
+
+    private fun nextId(): Int = nextEntityId++
+
+    fun setJoystick(dx: Float, dy: Float) {
+        val len = hypot(dx, dy)
+        if (len > 1f) {
+            joystickDx = dx / len
+            joystickDy = dy / len
+        } else {
+            joystickDx = dx
+            joystickDy = dy
+        }
+        if (len > 0.1f) {
+            state.player()?.path?.clear()
+        }
+    }
+
+    fun setPlayerWalkTarget(pos: GridPos): Boolean {
+        val player = state.player() ?: return false
+        if (!player.isAlive || player.isSleeping) return false
+        val start = GridPos(player.x.toInt(), player.y.toInt())
+        val allowed = state.rooms.filter { it.ownerSurvivorId == null || it.ownerSurvivorId == player.id }
+            .map { it.id }.toSet()
+        val path = GridPathfinder.findPath(state, start, pos, allowed)
+        if (path.isEmpty() && start != pos) return false
+        player.path.clear()
+        player.path.addAll(path)
+        return true
+    }
+
+    /**
+     * 查找玩家当前脚下所处的空房间（用于点亮“上床睡觉”按钮）。
+     */
+    fun getPlayerCurrentEmptyRoom(): RoomState? {
+        val player = state.player() ?: return null
+        if (!player.isAlive || player.isSleeping) return null
+        val pos = GridPos(player.x.toInt(), player.y.toInt())
+        val room = GridPathfinder.findRoomAt(state, pos) ?: return null
+        return if (room.ownerSurvivorId == null || room.ownerSurvivorId == player.id) room else null
+    }
+
+    fun enterBedInCurrentRoom(): Boolean {
+        val player = state.player() ?: return false
+        val room = getPlayerCurrentEmptyRoom() ?: return false
+        return occupyAndSleep(player, room)
+    }
+
+    private fun occupyAndSleep(survivor: SurvivorState, room: RoomState): Boolean {
+        if (!survivor.isAlive || survivor.isSleeping) return false
+        if (room.ownerSurvivorId != null && room.ownerSurvivorId != survivor.id) return false
+        room.ownerSurvivorId = survivor.id
+        room.door.isClosed = true
+        survivor.roomId = room.id
+        survivor.targetRoomId = room.id
+        survivor.isSleeping = true
+        survivor.vx = 0f
+        survivor.vy = 0f
+        survivor.isMoving = false
+        survivor.walkPhase = 0f
+        survivor.path.clear()
+        survivor.x = room.bedPos.x + 0.5f
+        survivor.y = room.bedPos.y + 0.5f
+        recomputeSurvivorRates(survivor, room)
+        if (survivor.isPlayer) {
+            soundSink.play(SoundEffect.BUILD)
+            addAlert("已上床产金 · 点空地建造", isDanger = false, duration = 3.0f)
+        }
+        checkAllInBedFastForward()
+        return true
+    }
+
+    private fun checkAllInBedFastForward() {
+        if (state.phase != GamePhase.COUNTDOWN) return
+        val alive = state.survivors.filter { it.isAlive }
+        if (alive.isNotEmpty() && alive.all { it.isSleeping } && state.countdownRemaining > GameBalanceConfig.ALL_IN_BED_FAST_COUNTDOWN) {
+            state.countdownRemaining = GameBalanceConfig.ALL_IN_BED_FAST_COUNTDOWN
+            addAlert("全员躺平 · 3s 后鬼入场", isDanger = true, duration = 2.6f)
+        }
+    }
+
+    /**
+     * 主模拟步进（钳制单帧 dt，并按倍速分段子步进保证高频倍速确定性）。
+     */
+    fun step(rawDt: Float) {
+        if (state.isPaused) return
+        if (state.phase == GamePhase.VICTORY || state.phase == GamePhase.DEFEAT) return
+        val clamped = rawDt.coerceIn(0f, 0.05f)
+        if (clamped <= 0f) return
+
+        val totalSimDt = clamped * state.speedMultiplier.coerceIn(1, 3)
+        var remaining = totalSimDt
+        while (remaining > 0.0001f) {
+            val subDt = min(0.05f, remaining)
+            stepSingle(subDt)
+            remaining -= subDt
+            if (state.phase == GamePhase.VICTORY || state.phase == GamePhase.DEFEAT) break
+        }
+        state.stateVersion++
+    }
+
+    private fun stepSingle(dt: Float) {
+        updateEffectsAndAlerts(dt)
+        updateCooldowns(dt)
+
+        when (state.phase) {
+            GamePhase.COUNTDOWN -> stepCountdown(dt)
+            GamePhase.PLAYING -> stepPlaying(dt)
+            GamePhase.VICTORY, GamePhase.DEFEAT -> return
+        }
+    }
+
+    private fun stepCountdown(dt: Float) {
+        state.countdownRemaining = max(0f, state.countdownRemaining - dt)
+        updatePlayerMovement(dt)
+        updateAiRoomSelection(dt)
+        checkAllInBedFastForward()
+
+        if (state.countdownRemaining <= 0f) {
+            state.phase = GamePhase.PLAYING
+            state.ghost.state = GhostState.PATROLLING
+            soundSink.play(SoundEffect.GHOST_ROAR)
+            addAlert("午夜降临！猎梦者猛鬼已从祭坛苏醒！", isDanger = true, duration = 4.5f)
+        }
+    }
+
+    private fun stepPlaying(dt: Float) {
+        state.elapsedSeconds += dt
+        updatePlayerMovement(dt)
+        updateAiRoomSelection(dt)
+
+        // 1. 经济每秒结算（床 + 矿机 + 游戏机 + 倒刺持续反伤）
+        economyTickAccum += dt
+        while (economyTickAccum >= 1.0f) {
+            economyTickAccum -= 1.0f
+            tickEconomyOneSecond()
+        }
+
+        // 2. 房门持续自动维修（维修台 + 应急维修主动技能）
+        updateDoorRepairs(dt)
+
+        // 3. AI 舍友策略决策（每 0.4s）
+        for (s in state.survivors) {
+            if (!s.isAlive || !s.isSleeping || s.isPlayer) continue
+            val room = state.roomById(s.roomId) ?: continue
+            s.aiThinkTimer -= dt
+            if (s.aiThinkTimer <= 0f) {
+                s.aiThinkTimer = 0.4f
+                val action = survivorStrategy.decideAction(s, room, state)
+                executeAction(s, room, action)
+            }
+        }
+
+        // 4. 猛鬼 AI 与攻门/回血
+        updateGhost(dt)
+
+        // 5. 全图跨房交叉火力炮台与断头台
+        updateTurretsAndTech(dt)
+
+        // 6. 弹道飞行与命中结算
+        updateProjectiles(dt)
+
+        // 7. 胜负判定
+        evaluateVictoryDefeat()
+    }
+
+    private fun updatePlayerMovement(dt: Float) {
+        val player = state.player() ?: return
+        if (!player.isAlive || player.isSleeping) return
+
+        val speed = GameBalanceConfig.PLAYER_WALK_SPEED
+        val joyLen = hypot(joystickDx, joystickDy)
+        val hasInput = joyLen > 0.05f
+        val targetVx = if (hasInput) (joystickDx / max(1f, joyLen)) * speed else 0f
+        val targetVy = if (hasInput) (joystickDy / max(1f, joyLen)) * speed else 0f
+
+        val rate = if (hasInput) 18f else 24f
+        val alpha = (1f - exp(-rate * dt)).coerceIn(0f, 1f)
+        player.vx += (targetVx - player.vx) * alpha
+        player.vy += (targetVy - player.vy) * alpha
+        if (!hasInput && abs(player.vx) < 0.04f) player.vx = 0f
+        if (!hasInput && abs(player.vy) < 0.04f) player.vy = 0f
+
+        val curSpeed = hypot(player.vx, player.vy)
+        if (curSpeed > 0.04f) {
+            moveEntityContinuously(player, player.vx * dt, player.vy * dt, allowEmptyRooms = true)
+            player.isMoving = true
+            player.walkPhase += dt * (curSpeed / speed) * 14f
+            if (abs(player.vx) > 0.15f) {
+                player.facingLeft = player.vx < 0f
+            }
+            // 若在 PLAYING 阶段自行走入空房则自动上床保命
+            if (state.phase == GamePhase.PLAYING) {
+                getPlayerCurrentEmptyRoom()?.let { occupyAndSleep(player, it) }
+            }
+            return
+        }
+
+        if (player.path.isNotEmpty()) {
+            val allowed = state.rooms.filter { it.ownerSurvivorId == null || it.ownerSurvivorId == player.id }
+                .map { it.id }.toSet()
+            followPath(player, speed, dt, allowed)
+            if (player.path.isEmpty() && state.phase == GamePhase.PLAYING) {
+                getPlayerCurrentEmptyRoom()?.let { occupyAndSleep(player, it) }
+            }
+            return
+        }
+
+        player.isMoving = false
+    }
+
+    private fun moveEntityContinuously(
+        survivor: SurvivorState,
+        dx: Float,
+        dy: Float,
+        allowEmptyRooms: Boolean
+    ) {
+        val allowed = if (allowEmptyRooms) {
+            state.rooms.filter { it.ownerSurvivorId == null || it.ownerSurvivorId == survivor.id }.map { it.id }.toSet()
+        } else {
+            emptySet()
+        }
+
+        if (dx != 0f) {
+            val candX = (survivor.x + dx).coerceIn(1f + bodyRadius, state.mapWidth - 1f - bodyRadius)
+            if (GridPathfinder.isPositionWalkable(state, candX, survivor.y, bodyRadius, allowed)) {
+                survivor.x = candX
+            } else {
+                // 贴墙二分逼近，消除卡缝抖动
+                var lo = survivor.x
+                var hi = candX
+                repeat(4) {
+                    val mid = (lo + hi) * 0.5f
+                    if (GridPathfinder.isPositionWalkable(state, mid, survivor.y, bodyRadius, allowed)) lo = mid else hi = mid
+                }
+                survivor.x = lo
+                survivor.vx = 0f
+
+                // 门框斜角顺滑引导（横向撞门框时轻推对齐门洞中心）
+                val signDx = if (dx > 0f) 1 else -1
+                val cur = GridPos(survivor.x.toInt(), survivor.y.toInt())
+                val doorRow = findDoorOffsetForBlockedAxis(cur, signDx, 0, allowed)
+                if (doorRow != null && abs(dy) < abs(dx) * 0.35f) {
+                    val targetY = cur.y + doorRow + 0.5f
+                    val step = (targetY - survivor.y).let { delta ->
+                        val maxNudge = abs(dx) * 0.9f
+                        if (abs(delta) <= maxNudge) delta else sign(delta) * maxNudge
+                    }
+                    val nudgedY = survivor.y + step
+                    if (GridPathfinder.isPositionWalkable(state, survivor.x, nudgedY, bodyRadius, allowed)) {
+                        survivor.y = nudgedY
+                    }
+                }
+            }
+        }
+
+        if (dy != 0f) {
+            val candY = (survivor.y + dy).coerceIn(1f + bodyRadius, state.mapHeight - 1f - bodyRadius)
+            if (GridPathfinder.isPositionWalkable(state, survivor.x, candY, bodyRadius, allowed)) {
+                survivor.y = candY
+            } else {
+                var lo = survivor.y
+                var hi = candY
+                repeat(4) {
+                    val mid = (lo + hi) * 0.5f
+                    if (GridPathfinder.isPositionWalkable(state, survivor.x, mid, bodyRadius, allowed)) lo = mid else hi = mid
+                }
+                survivor.y = lo
+                survivor.vy = 0f
+
+                // 门框斜角顺滑引导（纵向撞门框时轻推对齐门洞中心）
+                val signDy = if (dy > 0f) 1 else -1
+                val cur = GridPos(survivor.x.toInt(), survivor.y.toInt())
+                val doorCol = findDoorOffsetForBlockedAxis(cur, 0, signDy, allowed)
+                if (doorCol != null && abs(dx) < abs(dy) * 0.35f) {
+                    val targetX = cur.x + doorCol + 0.5f
+                    val step = (targetX - survivor.x).let { delta ->
+                        val maxNudge = abs(dy) * 0.9f
+                        if (abs(delta) <= maxNudge) delta else sign(delta) * maxNudge
+                    }
+                    val nudgedX = survivor.x + step
+                    if (GridPathfinder.isPositionWalkable(state, nudgedX, survivor.y, bodyRadius, allowed)) {
+                        survivor.x = nudgedX
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 检查当前格或紧邻 1 格内是否存在对应方向可通行门洞，返回相对主轴偏移 (-1/0/+1) 以引导角色平滑进门。
+     */
+    private fun findDoorOffsetForBlockedAxis(
+        cur: GridPos,
+        stepX: Int,
+        stepY: Int,
+        allowed: Set<Int>
+    ): Int? {
+        for (offset in listOf(0, -1, 1)) {
+            val checkFrom = if (stepX != 0) GridPos(cur.x, cur.y + offset) else GridPos(cur.x + offset, cur.y)
+            val checkTo = GridPos(checkFrom.x + stepX, checkFrom.y + stepY)
+            if (GridPathfinder.canStep(state, checkFrom, checkTo, allowed)) {
+                return offset
+            }
+        }
+        return null
+    }
+
+    private fun updateAiRoomSelection(dt: Float) {
+        pathRepathTimer -= dt
+        val shouldRepath = pathRepathTimer <= 0f
+        if (shouldRepath) pathRepathTimer = 0.5f
+
+        for (s in state.survivors) {
+            if (!s.isAlive || s.isSleeping || s.isPlayer) continue
+            var targetRoom = state.roomById(s.targetRoomId)
+            if (targetRoom == null || (targetRoom.ownerSurvivorId != null && targetRoom.ownerSurvivorId != s.id)) {
+                val chosenId = survivorStrategy.chooseRoom(s, state)
+                s.targetRoomId = chosenId
+                targetRoom = state.roomById(chosenId)
+                s.path.clear()
+            }
+            val room = targetRoom ?: continue
+
+            if (s.path.isEmpty() || shouldRepath && s.path.isEmpty()) {
+                val start = GridPos(s.x.toInt(), s.y.toInt())
+                val allowed = state.rooms.filter { it.ownerSurvivorId == null || it.ownerSurvivorId == s.id }.map { it.id }.toSet()
+                val path = GridPathfinder.findPath(state, start, room.bedPos, allowed)
+                if (path.isNotEmpty()) {
+                    s.path.clear()
+                    s.path.addAll(path)
+                } else if (start == room.bedPos) {
+                    occupyAndSleep(s, room)
+                    continue
+                }
+            }
+
+            val allowed = state.rooms.filter { it.ownerSurvivorId == null || it.ownerSurvivorId == s.id }.map { it.id }.toSet()
+            followPath(s, GameBalanceConfig.AI_WALK_SPEED, dt, allowed)
+            val nowTile = GridPos(s.x.toInt(), s.y.toInt())
+            if (nowTile == room.bedPos || (s.path.isEmpty() && nowTile in room.floorTiles)) {
+                if (room.ownerSurvivorId == null) {
+                    occupyAndSleep(s, room)
+                } else {
+                    s.targetRoomId = null
+                    s.path.clear()
+                }
+            }
+        }
+    }
+
+    private fun followPath(
+        survivor: SurvivorState,
+        speed: Float,
+        dt: Float,
+        allowedRooms: Set<Int>
+    ) {
+        var budget = speed * dt
+        var moved = false
+        while (budget > 0f && survivor.path.isNotEmpty()) {
+            val next = survivor.path.first()
+            val curTile = GridPos(survivor.x.toInt(), survivor.y.toInt())
+            if (next != curTile && !GridPathfinder.canStep(state, curTile, next, allowedRooms)) {
+                survivor.path.clear()
+                survivor.isMoving = false
+                return
+            }
+            val tx = next.x + 0.5f
+            val ty = next.y + 0.5f
+            val dx = tx - survivor.x
+            val dy = ty - survivor.y
+            val dist = hypot(dx, dy)
+            if (abs(dx) > 0.01f) {
+                survivor.facingLeft = dx < 0f
+            }
+            moved = true
+            if (dist <= budget) {
+                survivor.x = tx
+                survivor.y = ty
+                survivor.path.removeAt(0)
+                budget -= dist
+            } else {
+                survivor.x += (dx / dist) * budget
+                survivor.y += (dy / dist) * budget
+                budget = 0f
+            }
+        }
+        survivor.isMoving = moved
+        if (moved) {
+            survivor.walkPhase += dt * 13f
+        }
+    }
+
+    private fun tickEconomyOneSecond() {
+        for (room in state.rooms) {
+            val ownerId = room.ownerSurvivorId ?: continue
+            val owner = state.survivors.firstOrNull { it.id == ownerId } ?: continue
+            if (!owner.isAlive || !owner.isSleeping) continue
+
+            val bedIncome = rulesPolicy.computeBedIncome(room, state)
+            var mineIncome = 0
+            var energyIncome = 0
+            for (b in room.buildings) {
+                when (b.type) {
+                    BuildingType.COPPER_MINE -> mineIncome += GameBalanceConfig.mineDef(b.level).coinPerSec
+                    BuildingType.GAME_CONSOLE -> energyIncome += GameBalanceConfig.consoleDef(b.level).energyPerSec
+                    else -> Unit
+                }
+            }
+            val baseGold = bedIncome + mineIncome
+            val totalGold = if (baseGold > 0 && room.hasTech(BuildingType.GOLD_MAGNET)) {
+                max(baseGold + 1, kotlin.math.ceil(baseGold * 1.35).toInt())
+            } else {
+                baseGold
+            }
+            owner.coins += totalGold
+            owner.energy += energyIncome
+            owner.totalGoldEarned += totalGold
+            owner.coinRate = totalGold.toDouble()
+            owner.energyRate = energyIncome.toDouble()
+
+            if (owner.isPlayer) {
+                soundSink.play(SoundEffect.COIN)
+                spawnFloatingText(
+                    room.bedPos.x + 0.5f,
+                    room.bedPos.y + 0.1f,
+                    "+$totalGold 金",
+                    0xFFFFD54FL
+                )
+                if (energyIncome > 0) {
+                    spawnFloatingText(
+                        room.bedPos.x + 0.5f,
+                        room.bedPos.y + 0.65f,
+                        "+$energyIncome 电",
+                        0xFF40C4FFL
+                    )
+                }
+            }
+        }
+    }
+
+    private fun updateDoorRepairs(dt: Float) {
+        for (room in state.rooms) {
+            val owner = room.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
+            if (owner == null || !owner.isAlive || room.door.isBroken) continue
+
+            var totalHealPerSec = 0f
+            if (room.emergencyRepairRemaining > 0f) {
+                room.emergencyRepairRemaining = max(0f, room.emergencyRepairRemaining - dt)
+                totalHealPerSec += room.door.maxHp *
+                    (GameBalanceConfig.EMERGENCY_REPAIR_TOTAL_HEAL_RATIO / GameBalanceConfig.EMERGENCY_REPAIR_DURATION)
+            }
+            for (b in room.buildings) {
+                if (b.type == BuildingType.REPAIR_STATION) {
+                    totalHealPerSec += room.door.maxHp * GameBalanceConfig.repairDef(b.level).healPercentPerSec
+                }
+            }
+
+            if (totalHealPerSec > 0f && room.door.hp < room.door.maxHp) {
+                room.door.hp = min(room.door.maxHp, room.door.hp + totalHealPerSec * dt)
+                if (random.nextFloat() < dt * 2.5f) {
+                    val repairStation = room.buildings.firstOrNull { it.type == BuildingType.REPAIR_STATION }
+                    val sx = (repairStation?.gridX ?: room.bedPos.x) + 0.5f
+                    val sy = (repairStation?.gridY ?: room.bedPos.y) + 0.5f
+                    state.effects.add(
+                        VisualEffect(
+                            id = nextId(),
+                            type = VisualEffectType.REPAIR_BEAM,
+                            x = sx,
+                            y = sy,
+                            targetX = room.door.insidePos.x + 0.5f,
+                            targetY = room.door.insidePos.y + 0.5f,
+                            radius = 0.2f,
+                            colorHex = 0xFF4ADE80L,
+                            life = 0.25f,
+                            maxLife = 0.25f
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun updateGhost(dt: Float) {
+        val g = state.ghost
+        if (g.state == GhostState.DEAD || g.state == GhostState.WAITING) return
+
+        g.animPhase += dt * 4f
+        if (g.rageTimer > 0f) g.rageTimer = max(0f, g.rageTimer - dt)
+        if (g.rageCooldown > 0f) g.rageCooldown = max(0f, g.rageCooldown - dt)
+        if (g.shockCooldown > 0f) g.shockCooldown = max(0f, g.shockCooldown - dt)
+        if (g.frostSlowTimer > 0f) g.frostSlowTimer = max(0f, g.frostSlowTimer - dt)
+        if (g.hitFlashTimer > 0f) g.hitFlashTimer = max(0f, g.hitFlashTimer - dt)
+        val frostMoveMult = if (g.frostSlowTimer > 0f) 0.70f else 1f
+        val frostAtkMult = if (g.frostSlowTimer > 0f) 1.30f else 1f
+
+        // 眩晕或定身状态
+        if (g.stunTimer > 0f) {
+            g.stunTimer = max(0f, g.stunTimer - dt)
+            g.state = GhostState.STUNNED
+            return
+        }
+        if (g.rootTimer > 0f) {
+            g.rootTimer = max(0f, g.rootTimer - dt)
+            // 被诱捕器定身时不能移动，但仍会受到炮台集火
+            if (g.rootTimer > 0f) return
+        }
+
+        // 若场上存在未上床的人类且不在房间内，直接追击走廊玩家
+        val exposedPlayer = state.survivors.firstOrNull { it.isAlive && !it.isSleeping && (it.isPlayer || state.phase == GamePhase.PLAYING && it.roomId == null) }
+        if (exposedPlayer != null && g.state != GhostState.RETREATING && g.state != GhostState.HEALING) {
+            g.state = GhostState.CHASING_OUTSIDE
+            val targetPos = GridPos(exposedPlayer.x.toInt(), exposedPlayer.y.toInt())
+            val curPos = GridPos(g.x.toInt(), g.y.toInt())
+            if (g.path.isEmpty() || g.path.lastOrNull() != targetPos) {
+                g.path.clear()
+                val allowed = state.rooms.filter { it.ownerSurvivorId == null || it.door.isBroken }.map { it.id }.toSet()
+                g.path.addAll(GridPathfinder.findPath(state, curPos, targetPos, allowed))
+            }
+            moveGhostAlongPath(dt, g.moveSpeed * frostMoveMult * (if (g.isRaging) GameBalanceConfig.GHOST_RAGE_SPEED_MULT else 1f))
+            if (hypot(exposedPlayer.x - g.x, exposedPlayer.y - g.y) < 0.72f) {
+                eliminateSurvivor(exposedPlayer, room = null)
+            }
+            return
+        }
+
+        // 残血撤退判断
+        if (g.state != GhostState.RETREATING && g.state != GhostState.HEALING && ghostStrategy.shouldRetreat(g, state)) {
+            triggerTrapNetIfPresent(g.targetRoomId)
+            g.lastRetreatedFromRoomId = g.targetRoomId
+            g.targetRoomId = null
+            g.attackDurationOnCurrentDoor = 0f
+            g.path.clear()
+            g.state = GhostState.RETREATING
+            addAlert("猛鬼残血撤退回祭坛回血！", isDanger = false, duration = 2.8f)
+        }
+
+        when (g.state) {
+            GhostState.RETREATING -> {
+                val cur = GridPos(g.x.toInt(), g.y.toInt())
+                if (g.path.isEmpty()) {
+                    g.path.addAll(GridPathfinder.findPath(state, cur, state.ghostSpawnPos))
+                }
+                moveGhostAlongPath(dt, g.moveSpeed * 1.25f * frostMoveMult)
+                if (hypot(state.ghostSpawnPos.x + 0.5f - g.x, state.ghostSpawnPos.y + 0.5f - g.y) < 0.65f) {
+                    g.state = GhostState.HEALING
+                    g.path.clear()
+                }
+            }
+
+            GhostState.HEALING -> {
+                g.hp = min(g.maxHp, g.hp + g.maxHp * GameBalanceConfig.GHOST_RETREAT_HEAL_PER_SEC_RATIO * dt)
+                if (ghostStrategy.shouldResumeHunt(g, state)) {
+                    g.state = GhostState.PATROLLING
+                    g.targetRoomId = null
+                }
+            }
+
+            GhostState.PATROLLING, GhostState.STUNNED -> {
+                val chosen = ghostStrategy.chooseTargetRoom(g, state)
+                if (chosen != null) {
+                    g.targetRoomId = chosen
+                    g.path.clear()
+                    g.attackDurationOnCurrentDoor = 0f
+                    g.state = GhostState.MOVING_TO_DOOR
+                }
+            }
+
+            GhostState.MOVING_TO_DOOR -> {
+                val room = state.roomById(g.targetRoomId)
+                val owner = room?.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
+                if (room == null || owner == null || !owner.isAlive) {
+                    g.state = GhostState.PATROLLING
+                    g.targetRoomId = null
+                    return
+                }
+                if (room.door.isBroken) {
+                    g.state = GhostState.ENTERING_ROOM
+                    g.path.clear()
+                    return
+                }
+                val dest = room.door.outsidePos
+                val cur = GridPos(g.x.toInt(), g.y.toInt())
+                if (g.path.isEmpty() && cur != dest) {
+                    g.path.addAll(GridPathfinder.findPath(state, cur, dest))
+                }
+                val speed = g.moveSpeed * frostMoveMult * (if (g.isRaging) GameBalanceConfig.GHOST_RAGE_SPEED_MULT else 1f)
+                moveGhostAlongPath(dt, speed)
+                if (hypot(dest.x + 0.5f - g.x, dest.y + 0.5f - g.y) < 0.45f) {
+                    g.x = dest.x + 0.5f
+                    g.y = dest.y + 0.5f
+                    g.path.clear()
+                    g.state = GhostState.ATTACKING_DOOR
+                    g.atkTimer = 0.1f
+                    g.attackDurationOnCurrentDoor = 0f
+                    if (owner.isPlayer) {
+                        soundSink.play(SoundEffect.ALARM)
+                        addAlert("警报：Lv.${g.level} 猛鬼正在进攻你的宿舍门！", isDanger = true, duration = 3.5f)
+                    }
+                }
+            }
+
+            GhostState.ATTACKING_DOOR -> {
+                val room = state.roomById(g.targetRoomId)
+                val owner = room?.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
+                if (room == null || owner == null || !owner.isAlive) {
+                    g.state = GhostState.PATROLLING
+                    g.targetRoomId = null
+                    return
+                }
+                if (room.door.isBroken) {
+                    g.state = GhostState.ENTERING_ROOM
+                    g.path.clear()
+                    return
+                }
+
+                // 若策略决定切换到更脆弱目标（仅在刚打不久时允许? 不，常规持续攻门直到破门或撤退）
+                room.door.underAttackTimer = 1.2f
+                g.attackDurationOnCurrentDoor += dt
+
+                // 主动技能释放（狂暴 / 震撼）+ 符咒弹射器反制
+                val skill = ghostStrategy.decideSkill(g, room, state)
+                if (skill != null) {
+                    tryTriggerGhostSkill(skill, room)
+                    if (g.stunTimer > 0f) return
+                }
+
+                // 倒刺持续反伤（每秒 1% 鬼最大生命值）
+                if (room.hasTech(BuildingType.THORNS)) {
+                    damageGhost(g.maxHp * 0.01f * dt, sourceRoom = room, owner = owner, showPopup = false)
+                    if (g.hp <= 0f) return
+                }
+
+                // 冰箱减速（攻门间隔 * 1.333）
+                val fridgeFactor = if (room.hasTech(BuildingType.FRIDGE)) 1.333f else 1.0f
+                val rageSpeedFactor = if (g.isRaging) 0.65f else 1.0f
+                val effectiveInterval = g.atkInterval * fridgeFactor * frostAtkMult * rageSpeedFactor
+
+                g.atkTimer -= dt
+                if (g.atkTimer <= 0f) {
+                    g.atkTimer = effectiveInterval
+                    performGhostDoorAttack(room, owner)
+                }
+            }
+
+            GhostState.ENTERING_ROOM -> {
+                val room = state.roomById(g.targetRoomId)
+                val owner = room?.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
+                if (room == null || owner == null || !owner.isAlive) {
+                    g.state = GhostState.PATROLLING
+                    g.targetRoomId = null
+                    return
+                }
+                val cur = GridPos(g.x.toInt(), g.y.toInt())
+                if (g.path.isEmpty() && cur != room.bedPos) {
+                    g.path.addAll(GridPathfinder.findPath(state, cur, room.bedPos, setOf(room.id)))
+                }
+                moveGhostAlongPath(dt, g.moveSpeed * 1.15f * frostMoveMult)
+                if (hypot(room.bedPos.x + 0.5f - g.x, room.bedPos.y + 0.5f - g.y) < 0.65f) {
+                    eliminateSurvivor(owner, room)
+                    g.targetRoomId = null
+                    g.state = GhostState.PATROLLING
+                    g.path.clear()
+                }
+            }
+
+            GhostState.CHASING_OUTSIDE -> {
+                // 若此前追击的走廊人类已进房上床，立即恢复巡逻并挑选宿舍门进攻
+                g.state = GhostState.PATROLLING
+                g.targetRoomId = null
+                g.path.clear()
+            }
+
+            GhostState.DEAD, GhostState.WAITING -> Unit
+        }
+    }
+
+    private fun performGhostDoorAttack(room: RoomState, owner: SurvivorState) {
+        val g = state.ghost
+        val door = room.door
+        soundSink.play(SoundEffect.DOOR_SCRATCH)
+
+        door.hitFlashTimer = 0.18f
+        door.shakeTimer = 0.22f
+
+        // 圣水瓶：门血量 < 75% 且未进入冷却时回 25% 血并减速猛鬼 1.5s
+        if (door.hpRatio < 0.75f && room.hasTech(BuildingType.HOLY_WATER)) {
+            val holy = room.buildings.firstOrNull { it.type == BuildingType.HOLY_WATER }
+            if (holy != null && holy.cooldownTimer <= 0f) {
+                holy.cooldownTimer = GameBalanceConfig.TECH_DEFS[BuildingType.HOLY_WATER]!!.cooldownSec
+                door.hp = min(door.maxHp, door.hp + door.maxHp * 0.25f)
+                g.frostSlowTimer = max(g.frostSlowTimer, 1.5f)
+                state.effects.add(
+                    VisualEffect(
+                        id = nextId(),
+                        type = VisualEffectType.HOLY_HEAL,
+                        x = door.insidePos.x + 0.5f,
+                        y = door.insidePos.y + 0.5f,
+                        radius = 1.1f,
+                        colorHex = 0xFF38BDF8L,
+                        life = 0.55f,
+                        maxLife = 0.55f
+                    )
+                )
+                spawnFloatingText(door.insidePos.x + 0.5f, door.insidePos.y + 0.1f, "+25% 圣水", 0xFF38BDF8L)
+            }
+        }
+
+        // 能量罩：血量 < 30% 且未进入冷却时自动激活 3 秒无敌护盾
+        if (door.shieldTimer <= 0f && door.hpRatio < 0.30f && room.hasTech(BuildingType.ENERGY_SHIELD)) {
+            val shieldBuilding = room.buildings.firstOrNull { it.type == BuildingType.ENERGY_SHIELD }
+            if (shieldBuilding != null && shieldBuilding.cooldownTimer <= 0f) {
+                val def = GameBalanceConfig.TECH_DEFS[BuildingType.ENERGY_SHIELD]!!
+                shieldBuilding.cooldownTimer = def.cooldownSec
+                door.shieldTimer = 3.0f
+                state.effects.add(
+                    VisualEffect(
+                        id = nextId(),
+                        type = VisualEffectType.SHIELD_BURST,
+                        x = door.insidePos.x + 0.5f,
+                        y = door.insidePos.y + 0.5f,
+                        radius = 1.2f,
+                        colorHex = 0xFF22D3EEL,
+                        life = 0.6f,
+                        maxLife = 0.6f
+                    )
+                )
+                if (owner.isPlayer) addAlert("能量罩激活！宿舍门获得 3 秒无敌护盾", isDanger = false, duration = 3f)
+            }
+        }
+
+        if (door.shieldTimer <= 0f) {
+            val dmg = g.atk * (if (g.isRaging) GameBalanceConfig.GHOST_RAGE_ATK_MULT else 1f)
+            door.hp = max(0f, door.hp - dmg)
+            if (owner.isPlayer) {
+                spawnFloatingText(door.insidePos.x + 0.5f, door.insidePos.y + 0.2f, "-${dmg.toInt()}", 0xFFFF3B5CL)
+            }
+        } else {
+            if (owner.isPlayer) {
+                spawnFloatingText(door.insidePos.x + 0.5f, door.insidePos.y + 0.2f, "护盾免疫", 0xFF22D3EEL)
+            }
+        }
+
+        // 震撼地雷：门血量 < 15% 时引爆，炸掉猛鬼 12% 最大生命并眩晕 2s
+        if ((door.hpRatio < 0.15f || door.hp <= 0f) && room.hasTech(BuildingType.BARBED_MINE)) {
+            val mine = room.buildings.firstOrNull { it.type == BuildingType.BARBED_MINE }
+            if (mine != null && mine.cooldownTimer <= 0f) {
+                mine.cooldownTimer = GameBalanceConfig.TECH_DEFS[BuildingType.BARBED_MINE]!!.cooldownSec
+                damageGhost(g.maxHp * 0.12f, sourceRoom = room, owner = owner, showPopup = true)
+                state.effects.add(
+                    VisualEffect(
+                        id = nextId(),
+                        type = VisualEffectType.MINE_BLAST,
+                        x = g.x,
+                        y = g.y,
+                        radius = 1.45f,
+                        colorHex = 0xFFFF6D00L,
+                        life = 0.55f,
+                        maxLife = 0.55f
+                    )
+                )
+                spawnFloatingText(g.x, g.y - 0.6f, "地雷引爆! 眩晕2s", 0xFFFF6D00L)
+                if (g.hp > 0f) {
+                    g.stunTimer = max(g.stunTimer, 2.0f)
+                    g.state = GhostState.STUNNED
+                }
+            }
+        }
+
+        // 挠门获得经验并可能升级
+        val xpGain = rulesPolicy.computeGhostXpGain(GameBalanceConfig.ghostDef(g.level).xpPerHit, state)
+        grantGhostXp(xpGain)
+
+        if (door.hp <= 0f) {
+            door.isBroken = true
+            door.isClosed = false
+            g.totalDoorsBroken += 1
+            g.state = GhostState.ENTERING_ROOM
+            g.path.clear()
+            soundSink.play(SoundEffect.GHOST_ROAR)
+            addAlert("${room.label} (${owner.name}) 宿舍门已被攻破！", isDanger = true, duration = 3.5f)
+        }
+    }
+
+    private fun tryTriggerGhostSkill(skill: GhostSkillType, room: RoomState) {
+        val g = state.ghost
+        // 检查目标房间是否有准备就绪的符咒弹射器打断技能并眩晕 3s
+        val talisman = room.buildings.firstOrNull { it.type == BuildingType.TALISMAN_LAUNCHER && it.cooldownTimer <= 0f }
+        if (talisman != null) {
+            talisman.cooldownTimer = GameBalanceConfig.TECH_DEFS[BuildingType.TALISMAN_LAUNCHER]!!.cooldownSec
+            g.stunTimer = 3.0f
+            g.rageTimer = 0f
+            g.state = GhostState.STUNNED
+            if (skill == GhostSkillType.RAGE) g.rageCooldown = GameBalanceConfig.GHOST_RAGE_COOLDOWN
+            if (skill == GhostSkillType.SHOCK) g.shockCooldown = GameBalanceConfig.GHOST_SHOCK_COOLDOWN
+            state.effects.add(
+                VisualEffect(
+                    id = nextId(),
+                    type = VisualEffectType.TALISMAN_CHARM,
+                    x = g.x,
+                    y = g.y,
+                    radius = 1.1f,
+                    colorHex = 0xFFFFD54FL,
+                    life = 0.7f,
+                    maxLife = 0.7f
+                )
+            )
+            spawnFloatingText(g.x, g.y - 0.5f, "符咒打断! 眩晕3s", 0xFFFFD54FL)
+            addAlert("符咒弹射器成功打断猛鬼【${skill.displayName}】并眩晕 3 秒！", isDanger = false, duration = 3.5f)
+            return
+        }
+
+        when (skill) {
+            GhostSkillType.RAGE -> {
+                g.rageTimer = GameBalanceConfig.GHOST_RAGE_DURATION
+                g.rageCooldown = GameBalanceConfig.GHOST_RAGE_COOLDOWN
+                spawnFloatingText(g.x, g.y - 0.5f, "狂暴!", 0xFFFF3B5CL)
+                addAlert("Lv.${g.level} 猛鬼开启【狂暴】，攻速与攻击大幅提升！", isDanger = true, duration = 3.2f)
+            }
+            GhostSkillType.SHOCK -> {
+                g.shockCooldown = GameBalanceConfig.GHOST_SHOCK_COOLDOWN
+                state.effects.add(
+                    VisualEffect(
+                        id = nextId(),
+                        type = VisualEffectType.SHOCK_WAVE,
+                        x = g.x,
+                        y = g.y,
+                        radius = GameBalanceConfig.GHOST_SHOCK_RANGE_TILES,
+                        colorHex = 0xFF9C4DFFL,
+                        life = 0.55f,
+                        maxLife = 0.55f
+                    )
+                )
+                for (r in state.rooms) {
+                    if (r.hasTech(BuildingType.EMP_JAMMER)) continue
+                    for (b in r.buildings) {
+                        if (b.type == BuildingType.TURRET) {
+                            val d = hypot(b.gridX + 0.5f - g.x, b.gridY + 0.5f - g.y)
+                            if (d <= GameBalanceConfig.GHOST_SHOCK_RANGE_TILES) {
+                                b.disabledTimer = GameBalanceConfig.GHOST_SHOCK_TURRET_DISABLE_SEC
+                            }
+                        }
+                    }
+                }
+                addAlert("猛鬼【震撼】，周围炮台瘫痪3s", isDanger = true, duration = 2.6f)
+            }
+        }
+    }
+
+    private fun triggerTrapNetIfPresent(roomId: Int?) {
+        val room = state.roomById(roomId) ?: return
+        val net = room.buildings.firstOrNull { it.type == BuildingType.TRAP_NET && it.cooldownTimer <= 0f } ?: return
+        net.cooldownTimer = GameBalanceConfig.TECH_DEFS[BuildingType.TRAP_NET]!!.cooldownSec
+        state.ghost.rootTimer = 2.5f
+        state.effects.add(
+            VisualEffect(
+                id = nextId(),
+                type = VisualEffectType.TRAP_NET,
+                x = state.ghost.x,
+                y = state.ghost.y,
+                radius = 1.2f,
+                colorHex = 0xFF4ADE80L,
+                life = 2.5f,
+                maxLife = 2.5f
+            )
+        )
+        spawnFloatingText(state.ghost.x, state.ghost.y - 0.5f, "诱捕定身 2.5s!", 0xFF4ADE80L)
+        addAlert("诱捕器命中逃跑猛鬼，定身 2.5 秒！", isDanger = false, duration = 2.8f)
+    }
+
+    private fun grantGhostXp(amount: Float) {
+        val g = state.ghost
+        if (g.level >= 12) return
+        g.xp += amount
+        while (g.level < 12 && g.xp >= g.xpToNext) {
+            g.xp -= g.xpToNext
+            g.level += 1
+            g.maxLevelReached = max(g.maxLevelReached, g.level)
+            val def = GameBalanceConfig.ghostDef(g.level)
+            g.maxHp = def.maxHp
+            g.hp = min(g.maxHp, g.hp + def.maxHp * GameBalanceConfig.GHOST_LEVEL_UP_HEAL_RATIO)
+            g.atk = def.atk
+            g.xpToNext = def.xpToNext
+            g.moveSpeed = GameBalanceConfig.GHOST_BASE_MOVE_SPEED + def.moveSpeedBonus
+
+            state.effects.add(
+                VisualEffect(
+                    id = nextId(),
+                    type = VisualEffectType.LEVEL_UP_RING,
+                    x = g.x,
+                    y = g.y,
+                    radius = 1.6f,
+                    colorHex = 0xFFFF3B5CL,
+                    life = 0.65f,
+                    maxLife = 0.65f
+                )
+            )
+            soundSink.play(SoundEffect.GHOST_ROAR)
+            addAlert("猛鬼升级至 Lv.${g.level}！", isDanger = true, duration = 3.5f)
+        }
+    }
+
+    private fun eliminateSurvivor(survivor: SurvivorState, room: RoomState?) {
+        if (!survivor.isAlive) return
+        survivor.isAlive = false
+        survivor.isSleeping = false
+        survivor.coinRate = 0.0
+        survivor.energyRate = 0.0
+        state.ghost.totalKills += 1
+        if (room != null) {
+            room.buildings.clear()
+            room.emergencyRepairRemaining = 0f
+        }
+        grantGhostXp(45f)
+        addAlert("${survivor.name} 已被猛鬼淘汰！", isDanger = true, duration = 4.0f)
+    }
+
+    private fun moveGhostAlongPath(dt: Float, speed: Float) {
+        val g = state.ghost
+        var budget = speed * dt
+        while (budget > 0f && g.path.isNotEmpty()) {
+            val next = g.path.first()
+            val tx = next.x + 0.5f
+            val ty = next.y + 0.5f
+            val dx = tx - g.x
+            val dy = ty - g.y
+            val dist = hypot(dx, dy)
+            if (dist <= budget) {
+                g.x = tx
+                g.y = ty
+                g.path.removeAt(0)
+                budget -= dist
+            } else {
+                g.x += (dx / dist) * budget
+                g.y += (dy / dist) * budget
+                budget = 0f
+            }
+        }
+    }
+
+    private fun updateTurretsAndTech(dt: Float) {
+        val g = state.ghost
+        if (g.state == GhostState.DEAD || g.state == GhostState.WAITING) return
+
+        for (room in state.rooms) {
+            val ownerId = room.ownerSurvivorId ?: continue
+            val owner = state.survivors.firstOrNull { it.id == ownerId }
+            if (owner == null || !owner.isAlive) continue
+
+            val rangeMult = if (room.hasTech(BuildingType.WATCH_TOWER)) 1.30f else 1.0f
+            val rateMult = if (room.hasTech(BuildingType.PARTICLE_ACCELERATOR)) 1.40f else 1.0f
+
+            for (b in room.buildings) {
+                if (b.type == BuildingType.GUILLOTINE && b.cooldownTimer <= 0f && g.hpRatio < 0.20f && g.hp > 0f) {
+                    val dist = hypot(b.gridX + 0.5f - g.x, b.gridY + 0.5f - g.y)
+                    if (dist <= 6.5f) {
+                        b.cooldownTimer = GameBalanceConfig.TECH_DEFS[BuildingType.GUILLOTINE]!!.cooldownSec
+                        val execDmg = g.maxHp * 0.10f
+                        damageGhost(execDmg, room, owner, showPopup = true)
+                        state.effects.add(
+                            VisualEffect(
+                                id = nextId(),
+                                type = VisualEffectType.GUILLOTINE_SLASH,
+                                x = g.x,
+                                y = g.y,
+                                radius = 1.1f,
+                                colorHex = 0xFFFF3B5CL,
+                                life = 0.45f,
+                                maxLife = 0.45f
+                            )
+                        )
+                        spawnFloatingText(g.x, g.y - 0.8f, "断头台斩杀!", 0xFFFF3B5CL)
+                        if (g.hp <= 0f) return
+                    }
+                }
+
+                if (b.type == BuildingType.FROST_TURRET && b.disabledTimer <= 0f && b.cooldownTimer <= 0f) {
+                    val cx = b.gridX + 0.5f
+                    val cy = b.gridY + 0.5f
+                    val dist = hypot(g.x - cx, g.y - cy)
+                    if (dist <= 7.0f * rangeMult) {
+                        b.cooldownTimer = 1.3f / rateMult
+                        val dmg = rulesPolicy.computeTurretDamage(28f, metaBonuses)
+                        state.projectiles.add(
+                            Projectile(
+                                id = nextId(),
+                                fromX = cx,
+                                fromY = cy,
+                                x = cx,
+                                y = cy,
+                                speed = 13.0f,
+                                damage = dmg,
+                                colorHex = 0xFF38BDF8L,
+                                radius = 0.17f,
+                                turretLevel = 2,
+                                sourceRoomId = room.id,
+                                isFrost = true
+                            )
+                        )
+                    }
+                }
+
+                if (b.type == BuildingType.TESLA_COIL && b.disabledTimer <= 0f && b.cooldownTimer <= 0f) {
+                    val cx = b.gridX + 0.5f
+                    val cy = b.gridY + 0.5f
+                    val dist = hypot(g.x - cx, g.y - cy)
+                    if (dist <= 6.5f * rangeMult) {
+                        b.cooldownTimer = 1.4f / rateMult
+                        val rawDmg = max(45f, g.hp * 0.04f)
+                        val dmg = rulesPolicy.computeTurretDamage(rawDmg, metaBonuses)
+                        damageGhost(dmg, room, owner, showPopup = owner.isPlayer)
+                        state.effects.add(
+                            VisualEffect(
+                                id = nextId(),
+                                type = VisualEffectType.TESLA_ARC,
+                                x = cx,
+                                y = cy,
+                                targetX = g.x,
+                                targetY = g.y,
+                                radius = 0.25f,
+                                colorHex = 0xFF22D3EEL,
+                                life = 0.28f,
+                                maxLife = 0.28f
+                            )
+                        )
+                        if (g.hp <= 0f) return
+                    }
+                }
+
+                if (b.type != BuildingType.TURRET) continue
+                if (b.disabledTimer > 0f) continue
+
+                val def = GameBalanceConfig.turretDef(b.level)
+                val effectiveRange = def.rangeTiles * rangeMult
+                val cx = b.gridX + 0.5f
+                val cy = b.gridY + 0.5f
+                val dist = hypot(g.x - cx, g.y - cy)
+
+                if (dist <= effectiveRange) {
+                    b.angleRad = atan2(g.y - cy, g.x - cx)
+                    val effectiveInterval = def.fireInterval / rateMult
+                    if (b.cooldownTimer <= 0f) {
+                        b.cooldownTimer = effectiveInterval
+                        b.lastFireElapsed = state.elapsedSeconds
+                        val hasEmpCrit = room.hasTech(BuildingType.EMP_JAMMER) && random.nextFloat() < 0.20f
+                        val baseDmg = rulesPolicy.computeTurretDamage(def.damage, metaBonuses)
+                        val dmg = if (hasEmpCrit) baseDmg * 1.8f else baseDmg
+                        val color = when {
+                            hasEmpCrit -> 0xFFFF6D00L
+                            b.level >= 9 -> 0xFFFFD54FL
+                            b.level >= 5 -> 0xFF40C4FFL
+                            else -> 0xFF4ADE80L
+                        }
+                        state.projectiles.add(
+                            Projectile(
+                                id = nextId(),
+                                fromX = cx,
+                                fromY = cy,
+                                x = cx,
+                                y = cy,
+                                speed = 13.5f,
+                                damage = dmg,
+                                colorHex = color,
+                                radius = 0.14f + (b.level * 0.01f).coerceAtMost(0.10f),
+                                turretLevel = b.level,
+                                sourceRoomId = room.id
+                            )
+                        )
+                        if (owner.isPlayer) soundSink.play(SoundEffect.TURRET_FIRE)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun updateProjectiles(dt: Float) {
+        val g = state.ghost
+        val it = state.projectiles.iterator()
+        while (it.hasNext()) {
+            val p = it.next()
+            val dx = g.x - p.x
+            val dy = g.y - p.y
+            val dist = hypot(dx, dy)
+            val stepDist = p.speed * dt
+            if (dist <= stepDist + 0.35f) {
+                val room = state.roomById(p.sourceRoomId)
+                val owner = room?.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
+                damageGhost(p.damage, room, owner, showPopup = owner?.isPlayer == true)
+                if (p.isFrost) {
+                    g.frostSlowTimer = max(g.frostSlowTimer, 2.5f)
+                }
+
+                // 取款机黑科技：炮台命中偷取金币 2^(turretLv - 1)
+                if (room != null && owner != null && owner.isAlive && room.hasTech(BuildingType.ATM)) {
+                    val stolen = 2.0.pow((p.turretLevel - 1).coerceIn(0, 10)).toInt()
+                    owner.coins += stolen
+                    owner.totalGoldEarned += stolen
+                }
+
+                state.effects.add(
+                    VisualEffect(
+                        id = nextId(),
+                        type = VisualEffectType.HIT_SPARK,
+                        x = g.x,
+                        y = g.y,
+                        radius = 0.45f,
+                        colorHex = p.colorHex,
+                        life = 0.18f,
+                        maxLife = 0.18f
+                    )
+                )
+                it.remove()
+                if (g.hp <= 0f) return
+            } else {
+                p.x += (dx / dist) * stepDist
+                p.y += (dy / dist) * stepDist
+            }
+        }
+    }
+
+    private fun damageGhost(amount: Float, sourceRoom: RoomState?, owner: SurvivorState?, showPopup: Boolean) {
+        val g = state.ghost
+        if (g.state == GhostState.DEAD || amount <= 0f) return
+        g.hp = max(0f, g.hp - amount)
+        g.hitFlashTimer = 0.12f
+        if (owner != null) {
+            owner.totalDamageDealt += amount
+        }
+        if (showPopup && amount >= 1f) {
+            spawnFloatingText(g.x + (random.nextFloat() - 0.5f) * 0.4f, g.y - 0.35f, "-${amount.toInt()}", 0xFFFFD54FL)
+        }
+        if (g.hp <= 0f) {
+            g.state = GhostState.DEAD
+            val killerLabel = sourceRoom?.label ?: "全宿舍"
+            state.phase = GamePhase.VICTORY
+            state.victoryReason = "成功击杀 Lv.${g.level} 猛鬼（由 $killerLabel 致命一击）！"
+            grantMatchReward(won = true)
+            soundSink.play(SoundEffect.VICTORY)
+        }
+    }
+
+    private fun evaluateVictoryDefeat() {
+        if (state.phase != GamePhase.PLAYING) return
+        if (state.ghost.hp <= 0f) {
+            state.phase = GamePhase.VICTORY
+            if (state.victoryReason.isBlank()) {
+                state.victoryReason = "成功击杀 Lv.${state.ghost.level} 猛鬼！"
+            }
+            grantMatchReward(won = true)
+            soundSink.play(SoundEffect.VICTORY)
+            return
+        }
+        if (state.elapsedSeconds >= state.survivalLimitSeconds) {
+            state.phase = GamePhase.VICTORY
+            state.victoryReason = "坚持到天亮，全员安全幸存！"
+            grantMatchReward(won = true)
+            soundSink.play(SoundEffect.VICTORY)
+            return
+        }
+        val player = state.player()
+        if (player != null && !player.isAlive) {
+            state.phase = GamePhase.DEFEAT
+            state.victoryReason = "你被 Lv.${state.ghost.level} 猛鬼淘汰了！"
+            grantMatchReward(won = false)
+            soundSink.play(SoundEffect.DEFEAT)
+            return
+        }
+        if (state.isSpectatorMode && state.aliveSurvivorsCount() == 0) {
+            state.phase = GamePhase.DEFEAT
+            state.victoryReason = "6 名舍友已全部被 Lv.${state.ghost.level} 猛鬼淘汰！"
+            grantMatchReward(won = false)
+            soundSink.play(SoundEffect.DEFEAT)
+        }
+    }
+
+    private fun grantMatchReward(won: Boolean) {
+        val base = if (won) 35 else 10
+        val bonus = (state.elapsedSeconds / 30f).toInt().coerceAtMost(20)
+        state.rewardCoinsGranted = base + bonus
+    }
+
+    private fun updateEffectsAndAlerts(dt: Float) {
+        val ftIt = state.floatingTexts.iterator()
+        while (ftIt.hasNext()) {
+            val ft = ftIt.next()
+            ft.life -= dt
+            ft.y -= dt * 0.85f
+            if (ft.life <= 0f) ftIt.remove()
+        }
+        val efIt = state.effects.iterator()
+        while (efIt.hasNext()) {
+            val ef = efIt.next()
+            ef.life -= dt
+            if (ef.life <= 0f) efIt.remove()
+        }
+        val alIt = state.alerts.iterator()
+        while (alIt.hasNext()) {
+            val al = alIt.next()
+            al.remainingTime -= dt
+            if (al.remainingTime <= 0f) alIt.remove()
+        }
+    }
+
+    private fun updateCooldowns(dt: Float) {
+        for (s in state.survivors) {
+            if (s.repairSkillCooldown > 0f) s.repairSkillCooldown = max(0f, s.repairSkillCooldown - dt)
+        }
+        for (r in state.rooms) {
+            val d = r.door
+            if (d.shieldTimer > 0f) d.shieldTimer = max(0f, d.shieldTimer - dt)
+            if (d.shieldCooldown > 0f) d.shieldCooldown = max(0f, d.shieldCooldown - dt)
+            if (d.hitFlashTimer > 0f) d.hitFlashTimer = max(0f, d.hitFlashTimer - dt)
+            if (d.shakeTimer > 0f) d.shakeTimer = max(0f, d.shakeTimer - dt)
+            if (d.underAttackTimer > 0f) d.underAttackTimer = max(0f, d.underAttackTimer - dt)
+            for (b in r.buildings) {
+                if (b.cooldownTimer > 0f) b.cooldownTimer = max(0f, b.cooldownTimer - dt)
+                if (b.disabledTimer > 0f) b.disabledTimer = max(0f, b.disabledTimer - dt)
+            }
+        }
+    }
+
+    // =========================================================================
+    // 玩家与 AI 共用的原子化建造 / 升级 / 出售 / 技能接口
+    // =========================================================================
+
+    fun executeAction(survivor: SurvivorState, room: RoomState, action: SurvivorAction): Boolean {
+        return when (action) {
+            SurvivorAction.UpgradeBed -> tryUpgradeBed(room.id)
+            SurvivorAction.UpgradeDoor -> tryUpgradeDoor(room.id)
+            is SurvivorAction.Build -> tryBuild(room.id, action.type, action.pos)
+            is SurvivorAction.UpgradeBuilding -> tryUpgradeBuilding(room.id, action.pos)
+            is SurvivorAction.SellBuilding -> trySellBuilding(room.id, action.pos)
+            SurvivorAction.UseRepairSkill -> tryUseEmergencyRepair(room.id)
+            SurvivorAction.None -> false
+        }
+    }
+
+    fun tryUpgradeBed(roomId: Int): Boolean {
+        val room = state.roomById(roomId) ?: return false
+        val owner = room.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } } ?: return false
+        if (!owner.isAlive || !owner.isSleeping || room.bedLevel >= 12) return false
+        val next = GameBalanceConfig.bedDef(room.bedLevel + 1)
+        if (room.door.level < next.requiredDoorLevel) return false
+        val energyCost = adjustedEnergy(next.energyCost)
+        if (owner.coins < next.coinCost || owner.energy < energyCost) return false
+
+        owner.coins -= next.coinCost
+        owner.energy -= energyCost
+        room.bedLevel += 1
+        recomputeSurvivorRates(owner, room)
+        if (owner.isPlayer) soundSink.play(SoundEffect.BUILD)
+        return true
+    }
+
+    fun tryUpgradeDoor(roomId: Int): Boolean {
+        val room = state.roomById(roomId) ?: return false
+        val owner = room.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } } ?: return false
+        if (!owner.isAlive || !owner.isSleeping || room.door.isBroken || room.door.level >= 12) return false
+        val next = GameBalanceConfig.doorDef(room.door.level + 1)
+        val energyCost = adjustedEnergy(next.energyCost)
+        if (owner.coins < next.coinCost || owner.energy < energyCost) return false
+
+        owner.coins -= next.coinCost
+        owner.energy -= energyCost
+        room.door.level += 1
+        val newMax = next.maxHp * metaBonuses.doorHpMultiplier
+        room.door.maxHp = newMax
+        room.door.hp = newMax // 经典核心机制：升级门自动回满血
+        if (owner.isPlayer) soundSink.play(SoundEffect.BUILD)
+        return true
+    }
+
+    fun tryBuild(roomId: Int, type: BuildingType, pos: GridPos): Boolean {
+        if (type == BuildingType.BED || type == BuildingType.DOOR) return false
+        val room = state.roomById(roomId) ?: return false
+        val owner = room.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } } ?: return false
+        if (!owner.isAlive || !owner.isSleeping) return false
+        if (pos !in room.floorTiles || pos == room.bedPos || pos == room.door.insidePos) return false
+        if (room.buildingAt(pos) != null) return false
+        if (room.countType(type) >= type.maxPerRoom) return false
+
+        val (coinCost, energyCost) = GameBalanceConfig.buildCost(type, 1, metaBonuses.energyCostMultiplier)
+        if (owner.coins < coinCost || owner.energy < energyCost) return false
+
+        owner.coins -= coinCost
+        owner.energy -= energyCost
+        room.buildings.add(
+            BuildingInstance(
+                id = nextId(),
+                type = type,
+                gridX = pos.x,
+                gridY = pos.y,
+                level = 1,
+                roomId = room.id
+            )
+        )
+        recomputeSurvivorRates(owner, room)
+        if (owner.isPlayer) soundSink.play(SoundEffect.BUILD)
+        return true
+    }
+
+    fun tryUpgradeBuilding(roomId: Int, pos: GridPos): Boolean {
+        val room = state.roomById(roomId) ?: return false
+        val owner = room.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } } ?: return false
+        if (!owner.isAlive || !owner.isSleeping) return false
+        val b = room.buildingAt(pos) ?: return false
+        if (b.level >= b.type.maxLevel) return false
+
+        val nextLevel = b.level + 1
+        if (b.type == BuildingType.TURRET) {
+            val tDef = GameBalanceConfig.turretDef(nextLevel)
+            if (room.maxConsoleLevel() < tDef.requiredConsoleLevel) return false
+        }
+
+        val (coinCost, energyCost) = GameBalanceConfig.buildCost(b.type, nextLevel, metaBonuses.energyCostMultiplier)
+        if (owner.coins < coinCost || owner.energy < energyCost) return false
+
+        owner.coins -= coinCost
+        owner.energy -= energyCost
+        b.level = nextLevel
+        recomputeSurvivorRates(owner, room)
+        if (owner.isPlayer) soundSink.play(SoundEffect.BUILD)
+        return true
+    }
+
+    fun trySellBuilding(roomId: Int, pos: GridPos): Boolean {
+        val room = state.roomById(roomId) ?: return false
+        val owner = room.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } } ?: return false
+        if (!owner.isAlive) return false
+        val b = room.buildingAt(pos) ?: return false
+
+        var totalCoins = 0
+        var totalEnergy = 0
+        for (lv in 1..b.level) {
+            val (c, e) = GameBalanceConfig.buildCost(b.type, lv, metaBonuses.energyCostMultiplier)
+            totalCoins += c
+            totalEnergy += e
+        }
+        owner.coins += (totalCoins * GameBalanceConfig.SELL_REFUND_RATIO).toInt()
+        owner.energy += (totalEnergy * GameBalanceConfig.SELL_REFUND_RATIO).toInt()
+        room.buildings.remove(b)
+        recomputeSurvivorRates(owner, room)
+        if (owner.isPlayer) soundSink.play(SoundEffect.COIN)
+        return true
+    }
+
+    fun tryUseEmergencyRepair(roomId: Int): Boolean {
+        val room = state.roomById(roomId) ?: return false
+        val owner = room.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } } ?: return false
+        if (!owner.isAlive || !owner.isSleeping || room.door.isBroken) return false
+        if (owner.repairSkillCooldown > 0f) return false
+
+        owner.repairSkillCooldown = GameBalanceConfig.EMERGENCY_REPAIR_COOLDOWN
+        room.emergencyRepairRemaining = GameBalanceConfig.EMERGENCY_REPAIR_DURATION
+        if (owner.isPlayer) {
+            soundSink.play(SoundEffect.BUILD)
+            addAlert("已开启应急维修 (+50%HP)", isDanger = false, duration = 2.5f)
+        }
+        return true
+    }
+
+    private fun adjustedEnergy(raw: Int): Int =
+        if (raw == 0) 0 else max(1, (raw * metaBonuses.energyCostMultiplier).toInt())
+
+    private fun recomputeSurvivorRates(owner: SurvivorState, room: RoomState) {
+        var coinRate = rulesPolicy.computeBedIncome(room, state).toDouble()
+        var energyRate = 0.0
+        for (b in room.buildings) {
+            if (b.type == BuildingType.COPPER_MINE) {
+                coinRate += GameBalanceConfig.mineDef(b.level).coinPerSec
+            } else if (b.type == BuildingType.GAME_CONSOLE) {
+                energyRate += GameBalanceConfig.consoleDef(b.level).energyPerSec
+            }
+        }
+        val totalCoins = if (coinRate > 0.0 && room.hasTech(BuildingType.GOLD_MAGNET)) {
+            max(coinRate + 1.0, kotlin.math.ceil(coinRate * 1.35))
+        } else {
+            coinRate
+        }
+        owner.coinRate = totalCoins
+        owner.energyRate = energyRate
+    }
+
+    private fun spawnFloatingText(x: Float, y: Float, text: String, colorHex: Long) {
+        if (state.floatingTexts.size > 36) state.floatingTexts.removeAt(0)
+        state.floatingTexts.add(
+            FloatingText(
+                id = nextId(),
+                x = x,
+                y = y,
+                text = text,
+                colorHex = colorHex,
+                life = 1.0f,
+                maxLife = 1.0f
+            )
+        )
+    }
+
+    private fun addAlert(msg: String, isDanger: Boolean, duration: Float) {
+        if (state.alerts.size >= 3) state.alerts.removeAt(0)
+        state.alerts.add(GameAlert(nextId(), msg, isDanger, duration))
+    }
+}
