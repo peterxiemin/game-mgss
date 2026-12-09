@@ -34,6 +34,13 @@ data class DoorState(
     val hpRatio: Float get() = if (maxHp > 0f) (hp / maxHp).coerceIn(0f, 1f) else 0f
 }
 
+data class WallSegment(
+    val x1: Int,
+    val y1: Int,
+    val x2: Int,
+    val y2: Int
+)
+
 data class RoomState(
     val id: Int,
     val label: String,
@@ -45,7 +52,14 @@ data class RoomState(
     var ownerSurvivorId: Int? = null,
     val buildings: MutableList<BuildingInstance> = mutableListOf(),
     val isCrossfireRoom: Boolean = false,
-    var emergencyRepairRemaining: Float = 0f
+    var emergencyRepairRemaining: Float = 0f,
+    val wallSegments: List<WallSegment> = emptyList(),
+    val minX: Int = floorTiles.minOfOrNull { it.x } ?: 0,
+    val minY: Int = floorTiles.minOfOrNull { it.y } ?: 0,
+    val maxX: Int = floorTiles.maxOfOrNull { it.x } ?: 0,
+    val maxY: Int = floorTiles.maxOfOrNull { it.y } ?: 0,
+    val centerX: Float = (minX + maxX + 1) * 0.5f,
+    val centerY: Float = (minY + maxY + 1) * 0.5f
 ) {
     val totalFloorCount: Int get() = floorTiles.size
 
@@ -235,8 +249,19 @@ data class GameState(
     val rulesPolicyId: String = "classic_rules",
     var stateVersion: Long = 0L
 ) {
+    val roomByIdMap: Map<Int, RoomState> = rooms.associateBy { it.id }
+    val roomGrid: IntArray = IntArray(mapWidth * mapHeight) { -1 }.also { grid ->
+        for (room in rooms) {
+            for (pos in room.floorTiles) {
+                if (pos.x in 0 until mapWidth && pos.y in 0 until mapHeight) {
+                    grid[pos.y * mapWidth + pos.x] = room.id
+                }
+            }
+        }
+    }
+
     fun player(): SurvivorState? = survivors.firstOrNull { it.isPlayer }
-    fun roomById(id: Int?): RoomState? = if (id == null) null else rooms.firstOrNull { it.id == id }
+    fun roomById(id: Int?): RoomState? = if (id == null) null else roomByIdMap[id]
     fun aliveSurvivorsCount(): Int = survivors.count { it.isAlive }
 
     override fun equals(other: Any?): Boolean = this === other

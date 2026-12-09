@@ -1,5 +1,6 @@
 package com.mgss.haunteddorm.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -81,6 +83,7 @@ import com.mgss.haunteddorm.R
 import com.mgss.haunteddorm.game.config.GameBalanceConfig
 import com.mgss.haunteddorm.game.config.MetaProgressStore
 import com.mgss.haunteddorm.game.engine.GameEngine
+import com.mgss.haunteddorm.game.engine.GridPathfinder
 import com.mgss.haunteddorm.game.engine.SoundSink
 import com.mgss.haunteddorm.game.model.BuildingCategory
 import com.mgss.haunteddorm.game.model.BuildingType
@@ -117,15 +120,44 @@ fun GameScreen(
     val camera = remember(matchKey) { CameraController(state.mapWidth, state.mapHeight) }
 
     var renderTick by remember(matchKey) { mutableIntStateOf(0) }
+    var hudTick by remember(matchKey) { mutableIntStateOf(0) }
     var animTime by remember(matchKey) { mutableFloatStateOf(0f) }
     var selectedTile by remember(matchKey) { mutableStateOf<GridPos?>(null) }
     var inspector by remember(matchKey) { mutableStateOf<ActiveInspector?>(null) }
+    var inspectedBuildType by remember(matchKey) { mutableStateOf(BuildingType.TURRET) }
+    var watchedSurvivorId by remember(matchKey) { mutableStateOf(state.survivors.firstOrNull()?.id) }
     var showPauseDialog by remember(matchKey) { mutableStateOf(false) }
     var showHelpDialog by remember(matchKey) { mutableStateOf(false) }
+    var pausedBeforeHelp by remember(matchKey) { mutableStateOf(false) }
     var isMuted by remember { mutableStateOf(soundSink.isMuted) }
     var rewardRecorded by remember(matchKey) { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val pressedKeys = remember(matchKey) { mutableSetOf<Key>() }
+
+    BackHandler {
+        when {
+            showHelpDialog -> {
+                showHelpDialog = false
+                state.isPaused = pausedBeforeHelp
+                hudTick++
+            }
+            inspector != null -> {
+                inspector = null
+                selectedTile = null
+            }
+            state.phase == GamePhase.VICTORY || state.phase == GamePhase.DEFEAT -> onBackToLobby()
+            showPauseDialog -> {
+                state.isPaused = false
+                showPauseDialog = false
+                hudTick++
+            }
+            else -> {
+                state.isPaused = true
+                showPauseDialog = true
+                hudTick++
+            }
+        }
+    }
 
     LaunchedEffect(matchKey) {
         focusRequester.requestFocus()
@@ -140,21 +172,27 @@ fun GameScreen(
             ) {
                 state.isPaused = true
                 showPauseDialog = true
+                hudTick++
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // 60fps 主游戏循环
+    // 60fps 主游戏循环（仅驱动 Canvas 重绘；HUD 低频同步以免全树 60fps 重组）
     LaunchedEffect(matchKey) {
         var lastNs = 0L
+        var hudAccum = 0f
+        var prevPhase = state.phase
+        var prevSleeping = state.player()?.isSleeping == true
+        var prevEmptyRoomId = engine.getPlayerCurrentEmptyRoom()?.id
         while (true) {
             withFrameNanos { frameNs ->
                 if (lastNs != 0L) {
                     val dt = ((frameNs - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
                     engine.step(dt)
                     animTime += dt
+                    hudAccum += dt
                     if (camera.isFollowingGhost && state.phase == GamePhase.PLAYING) {
                         camera.smoothFollowWorld(state.ghost.x, state.ghost.y, dt, responsiveness = 9.0f)
                     } else if (camera.isFollowingPlayer) {
@@ -165,10 +203,22 @@ fun GameScreen(
                     }
                     if (!rewardRecorded && (state.phase == GamePhase.VICTORY || state.phase == GamePhase.DEFEAT)) {
                         rewardRecorded = true
-                        metaStore.recordMatchResult(
-                            won = state.phase == GamePhase.VICTORY,
-                            rewardCoins = state.rewardCoinsGranted
-                        )
+                        if (!config.isSpectatorMode) {
+                            metaStore.recordMatchResult(
+                                won = state.phase == GamePhase.VICTORY,
+                                rewardCoins = state.rewardCoinsGranted
+                            )
+                        }
+                        hudTick++
+                    }
+                    val curSleeping = state.player()?.isSleeping == true
+                    val curEmptyId = if (!curSleeping) engine.getPlayerCurrentEmptyRoom()?.id else null
+                    if (hudAccum >= 0.15f || state.phase != prevPhase || curSleeping != prevSleeping || curEmptyId != prevEmptyRoomId) {
+                        hudAccum = 0f
+                        prevPhase = state.phase
+                        prevSleeping = curSleeping
+                        prevEmptyRoomId = curEmptyId
+                        hudTick++
                     }
                     renderTick++
                 }
@@ -177,13 +227,27 @@ fun GameScreen(
         }
     }
 
-    // 显式读取 renderTick 保证 60fps UI/Canvas 同步刷新
+    // 仅按 ~7Hz 或玩家操作时同步 HUD，避免每帧触发全树重组
     @Suppress("UNUSED_VARIABLE")
-    val frame = renderTick
+    val hudSync = hudTick
 
     val player = state.player()
     val playerRoom = state.roomById(player?.roomId)
     val emptyRoomUnderPlayer = if (player != null && !player.isSleeping) engine.getPlayerCurrentEmptyRoom() else null
+    val previewRange: Pair<GridPos, Float>? = when (val active = inspector) {
+        is ActiveInspector.BuildTile -> {
+            val r = state.roomById(active.roomId)
+            val tiles = previewRangeTilesFor(inspectedBuildType, 1, r)
+            if (tiles > 0f) active.pos to tiles else null
+        }
+        is ActiveInspector.UpgradeBuilding -> {
+            val r = state.roomById(active.roomId)
+            val b = r?.buildingAt(active.pos)
+            val tiles = if (b != null) previewRangeTilesFor(b.type, b.level, r) else 0f
+            if (tiles > 0f) active.pos to tiles else null
+        }
+        else -> null
+    }
 
     Box(
         modifier = Modifier
@@ -216,8 +280,10 @@ fun GameScreen(
                         val r = engine.state.roomById(state.player()?.roomId)
                         if (r != null) {
                             camera.isFollowingPlayer = false
-                            camera.centerOnWorld(r.bedPos.x + 0.5f, r.bedPos.y + 0.5f)
+                            camera.centerOnWorld(r.centerX, r.centerY)
                         }
+                        selectedTile = null
+                        hudTick++
                         return@onPreviewKeyEvent true
                     }
                 }
@@ -262,14 +328,26 @@ fun GameScreen(
                 .pointerInput(matchKey) {
                     detectTapGestures { tap ->
                         val tilePos = camera.screenToTile(tap.x, tap.y) ?: return@detectTapGestures
-                        selectedTile = tilePos
 
-                        // 方案A：找房阶段仅使用方向移动，不再点击空地乱跑
+                        if (config.isSpectatorMode) {
+                            val tappedRoom = GridPathfinder.findRoomAt(state, tilePos)
+                            val ownerId = tappedRoom?.ownerSurvivorId
+                            if (ownerId != null) {
+                                watchedSurvivorId = ownerId
+                                hudTick++
+                            }
+                            return@detectTapGestures
+                        }
+
+                        // 方案A：找房阶段仅使用方向移动，不再误导显示选中黄框
                         val p = state.player()
                         if (p == null || !p.isAlive || !p.isSleeping) {
                             inspector = null
+                            selectedTile = null
                             return@detectTapGestures
                         }
+
+                        selectedTile = tilePos
 
                         // 已在宿舍中躺平：优先精确屏幕坐标命中门扇与床位，其次命中室内格子
                         val ownedRoom = state.roomById(p.roomId)
@@ -302,18 +380,26 @@ fun GameScreen(
                                         ActiveInspector.BuildTile(ownedRoom.id, tilePos)
                                     }
                                 }
-                                else -> inspector = null
+                                else -> {
+                                    inspector = null
+                                    selectedTile = null
+                                }
                             }
                         }
                     }
                 }
         ) {
+            @Suppress("UNUSED_VARIABLE")
+            val canvasFrame = renderTick
             renderDormWorld(
                 state = state,
                 camera = camera,
                 atlas = atlas,
                 selectedTile = selectedTile,
-                animTimeSec = animTime
+                animTimeSec = animTime,
+                previewRangeCenter = previewRange?.first,
+                previewRangeTiles = previewRange?.second ?: 0f,
+                watchedSurvivorId = watchedSurvivorId
             )
         }
 
@@ -325,8 +411,9 @@ fun GameScreen(
                 .padding(horizontal = 10.dp, vertical = 6.dp)
         ) {
             LiveGameHudBar(
-                tick = renderTick,
+                tick = hudTick,
                 state = state,
+                watchedSurvivorId = watchedSurvivorId,
                 isMuted = isMuted,
                 onToggleSpeed = {
                     state.speedMultiplier = when (state.speedMultiplier) {
@@ -334,16 +421,24 @@ fun GameScreen(
                         2 -> 3
                         else -> 1
                     }
+                    hudTick++
                 },
                 onToggleMute = {
                     isMuted = !isMuted
                     soundSink.isMuted = isMuted
                     metaStore.isMuted = isMuted
+                    hudTick++
                 },
-                onShowHelp = { showHelpDialog = true },
+                onShowHelp = {
+                    pausedBeforeHelp = state.isPaused
+                    state.isPaused = true
+                    showHelpDialog = true
+                    hudTick++
+                },
                 onPause = {
                     state.isPaused = true
                     showPauseDialog = true
+                    hudTick++
                 }
             )
 
@@ -470,7 +565,7 @@ fun GameScreen(
                     DockIconTile(
                         iconRes = R.drawable.icon_action_sleep,
                         contentDesc = "上床睡觉",
-                        badge = emptyRoomUnderPlayer?.label ?: "进房",
+                        badge = if (canSleep) "上床" else "进房",
                         bgColor = if (canSleep) Color(0xEC11301D) else DormTokens.CardElevated.copy(alpha = 0.88f),
                         borderColor = if (canSleep) DormTokens.SafeGreen else DormTokens.BorderSubtle,
                         badgeColor = if (canSleep) DormTokens.SafeGreen else DormTokens.TextMuted,
@@ -482,8 +577,10 @@ fun GameScreen(
                                 val r = engine.state.roomById(player.roomId)
                                 if (r != null) {
                                     camera.isFollowingPlayer = false
-                                    camera.centerOnWorld(r.bedPos.x + 0.5f, r.bedPos.y + 0.5f)
+                                    camera.centerOnWorld(r.centerX, r.centerY)
                                 }
+                                selectedTile = null
+                                hudTick++
                             }
                         }
                     )
@@ -499,7 +596,9 @@ fun GameScreen(
                             borderColor = if (ready) DormTokens.SafeGreen else DormTokens.BorderSubtle,
                             badgeColor = if (ready) DormTokens.SafeGreen else DormTokens.TextSecondary,
                             enabled = ready,
-                            onClick = { engine.tryUseEmergencyRepair(playerRoom.id) }
+                            onClick = {
+                                if (engine.tryUseEmergencyRepair(playerRoom.id)) hudTick++
+                            }
                         )
                         DockIconTile(
                             iconRes = R.drawable.icon_action_home,
@@ -510,7 +609,7 @@ fun GameScreen(
                             onClick = {
                                 camera.isFollowingGhost = false
                                 camera.isFollowingPlayer = false
-                                camera.centerOnWorld(playerRoom.bedPos.x + 0.5f, playerRoom.bedPos.y + 0.5f)
+                                camera.centerOnWorld(playerRoom.centerX, playerRoom.centerY)
                             }
                         )
                     }
@@ -541,16 +640,21 @@ fun GameScreen(
                 if (room != null && owner != null && owner.isAlive) {
                     BuildFacilitySheet(
                         room = room,
-                        pos = active.pos,
                         coins = owner.coins.toInt(),
                         energy = owner.energy.toInt(),
                         energyCostMult = bonuses.energyCostMultiplier,
+                        onInspectedTypeChange = { inspectedBuildType = it },
                         onBuild = { type ->
                             if (engine.tryBuild(room.id, type, active.pos)) {
                                 inspector = null
+                                selectedTile = null
+                                hudTick++
                             }
                         },
-                        onDismiss = { inspector = null }
+                        onDismiss = {
+                            inspector = null
+                            selectedTile = null
+                        }
                     )
                 }
             }
@@ -563,11 +667,19 @@ fun GameScreen(
                         room = room,
                         coins = owner.coins.toInt(),
                         energy = owner.energy.toInt(),
-                        energyMult = bonuses.energyCostMultiplier,
                         onUpgrade = {
-                            if (engine.tryUpgradeBed(room.id)) inspector = null
+                            if (engine.tryUpgradeBed(room.id)) {
+                                hudTick++
+                                if (room.bedLevel >= 12) {
+                                    inspector = null
+                                    selectedTile = null
+                                }
+                            }
                         },
-                        onDismiss = { inspector = null }
+                        onDismiss = {
+                            inspector = null
+                            selectedTile = null
+                        }
                     )
                 }
             }
@@ -580,12 +692,20 @@ fun GameScreen(
                         room = room,
                         coins = owner.coins.toInt(),
                         energy = owner.energy.toInt(),
-                        energyMult = bonuses.energyCostMultiplier,
                         doorMult = bonuses.doorHpMultiplier,
                         onUpgrade = {
-                            if (engine.tryUpgradeDoor(room.id)) inspector = null
+                            if (engine.tryUpgradeDoor(room.id)) {
+                                hudTick++
+                                if (room.door.level >= 12) {
+                                    inspector = null
+                                    selectedTile = null
+                                }
+                            }
                         },
-                        onDismiss = { inspector = null }
+                        onDismiss = {
+                            inspector = null
+                            selectedTile = null
+                        }
                     )
                 }
             }
@@ -602,12 +722,25 @@ fun GameScreen(
                         energy = owner.energy.toInt(),
                         energyMult = bonuses.energyCostMultiplier,
                         onUpgrade = {
-                            if (engine.tryUpgradeBuilding(room.id, active.pos)) inspector = null
+                            if (engine.tryUpgradeBuilding(room.id, active.pos)) {
+                                hudTick++
+                                if (building.level >= building.type.maxLevel) {
+                                    inspector = null
+                                    selectedTile = null
+                                }
+                            }
                         },
                         onSell = {
-                            if (engine.trySellBuilding(room.id, active.pos)) inspector = null
+                            if (engine.trySellBuilding(room.id, active.pos)) {
+                                inspector = null
+                                selectedTile = null
+                                hudTick++
+                            }
                         },
-                        onDismiss = { inspector = null }
+                        onDismiss = {
+                            inspector = null
+                            selectedTile = null
+                        }
                     )
                 }
             }
@@ -615,9 +748,15 @@ fun GameScreen(
             null -> Unit
         }
 
-        // 5. 操作与图标说明弹窗（点击 HUD "?" 打开）
+        // 5. 操作与图标说明弹窗（点击 HUD "?" 打开，自动暂停）
         if (showHelpDialog) {
-            ControlsHelpDialog(onDismiss = { showHelpDialog = false })
+            ControlsHelpDialog(
+                onDismiss = {
+                    showHelpDialog = false
+                    state.isPaused = pausedBeforeHelp
+                    hudTick++
+                }
+            )
         }
 
         // 6. 暂停弹窗
@@ -705,6 +844,7 @@ private fun DockIconTile(
 private fun LiveGameHudBar(
     tick: Int,
     state: GameState,
+    watchedSurvivorId: Int?,
     isMuted: Boolean,
     onToggleSpeed: () -> Unit,
     onToggleMute: () -> Unit,
@@ -714,7 +854,10 @@ private fun LiveGameHudBar(
     @Suppress("UNUSED_VARIABLE")
     val frameSync = tick
     val player = state.player()
-    val displaySurvivor = player ?: state.survivors.firstOrNull { it.isAlive } ?: state.survivors.first()
+    val displaySurvivor = player
+        ?: state.survivors.firstOrNull { it.id == watchedSurvivorId }
+        ?: state.survivors.firstOrNull { it.isAlive }
+        ?: state.survivors.first()
     val timerText = if (state.phase == GamePhase.COUNTDOWN) {
         "${state.countdownRemaining.toInt()}s"
     } else {
@@ -758,7 +901,14 @@ private fun LiveGameHudBar(
                     Text("${displaySurvivor.energy.toInt()}", color = DormTokens.EnergyCyan, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                     Text(" +${displaySurvivor.energyRate.toInt()}", color = DormTokens.EnergyCyan.copy(alpha = 0.72f), fontSize = 10.sp)
                 }
-                Text("👤 ${state.aliveSurvivorsCount()}/${state.survivors.size}", color = DormTokens.SafeGreen, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (state.isSpectatorMode) "👁 ${displaySurvivor.name.take(4)} · ${state.aliveSurvivorsCount()}/${state.survivors.size}" else "👤 ${state.aliveSurvivorsCount()}/${state.survivors.size}",
+                    color = if (state.isSpectatorMode) DormTokens.EnergyCyan else DormTokens.SafeGreen,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
                 Surface(color = DormTokens.CardElevated, shape = RoundedCornerShape(7.dp)) {
                     Text(
                         text = "⏱ $timerText",
@@ -866,14 +1016,12 @@ private fun InteractiveMiniMap(
     camera: CameraController,
     onJump: (Float, Float) -> Unit
 ) {
-    @Suppress("UNUSED_VARIABLE")
-    val frameSync = tick
     Surface(
         color = Color(0xDC0F0C1A),
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.2.dp, DormTokens.BorderAccent),
         modifier = Modifier
-            .size(width = 88.dp, height = 108.dp)
+            .size(width = 88.dp, height = 86.dp)
             .pointerInput(state) {
                 detectTapGestures { pos ->
                     onJump(pos.x / size.width, pos.y / size.height)
@@ -887,9 +1035,12 @@ private fun InteractiveMiniMap(
             }
     ) {
         Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+            @Suppress("UNUSED_VARIABLE")
+            val frameSync = tick
             val sx = size.width / state.mapWidth.toFloat()
             val sy = size.height / state.mapHeight.toFloat()
-            val playerRoomId = state.player()?.roomId
+            val player = state.player()
+            val playerRoomId = player?.roomId
 
             // 1. 实时绘制 16 间真实异形房间轮廓
             for (room in state.rooms) {
@@ -909,13 +1060,18 @@ private fun InteractiveMiniMap(
                 }
             }
 
-            // 2. 猛鬼红点
+            // 1.5 找房阶段在小地图标注玩家当前位置（绿点白边）
+            if (player != null && player.isAlive && !player.isSleeping) {
+                val pCenter = Offset(player.x * sx, player.y * sy)
+                drawCircle(Color.White, radius = 5.5f, center = pCenter)
+                drawCircle(DormTokens.SafeGreen, radius = 3.8f, center = pCenter)
+            }
+
+            // 2. 猛鬼红点（加白边提升小地图辨识度）
             if (state.phase == GamePhase.PLAYING) {
-                drawCircle(
-                    color = DormTokens.DangerCrimson,
-                    radius = 4.5f,
-                    center = Offset(state.ghost.x * sx, state.ghost.y * sy)
-                )
+                val gCenter = Offset(state.ghost.x * sx, state.ghost.y * sy)
+                drawCircle(Color.White.copy(alpha = 0.85f), radius = 6.5f, center = gCenter)
+                drawCircle(DormTokens.DangerCrimson, radius = 4.8f, center = gCenter)
             }
 
             // 3. 白色当前视野框
@@ -936,6 +1092,8 @@ private fun VirtualJoystick(
     onMove: (Float, Float) -> Unit
 ) {
     var knobOffset by remember { mutableStateOf(Offset.Zero) }
+    val arrowPaths = remember { Array(4) { Path() } }
+    var cachedRadius by remember { mutableFloatStateOf(-1f) }
     Box(
         modifier = modifier
             .size(124.dp)
@@ -966,34 +1124,25 @@ private fun VirtualJoystick(
             drawCircle(color = Color(0x88161326), radius = r, center = center)
             drawCircle(color = DormTokens.BorderAccent, radius = r, center = center, style = Stroke(width = 3f))
 
-            // 十字方向指示箭头（提示使用方向控制移动）
-            val d = r * 0.70f
-            val a = 7f
+            if (cachedRadius != r) {
+                cachedRadius = r
+                val d = r * 0.70f
+                val a = 7f
+                arrowPaths[0].apply {
+                    reset(); moveTo(center.x, center.y - d - a); lineTo(center.x - a, center.y - d + a * 0.6f); lineTo(center.x + a, center.y - d + a * 0.6f); close()
+                }
+                arrowPaths[1].apply {
+                    reset(); moveTo(center.x, center.y + d + a); lineTo(center.x - a, center.y + d - a * 0.6f); lineTo(center.x + a, center.y + d - a * 0.6f); close()
+                }
+                arrowPaths[2].apply {
+                    reset(); moveTo(center.x - d - a, center.y); lineTo(center.x - d + a * 0.6f, center.y - a); lineTo(center.x - d + a * 0.6f, center.y + a); close()
+                }
+                arrowPaths[3].apply {
+                    reset(); moveTo(center.x + d + a, center.y); lineTo(center.x + d - a * 0.6f, center.y - a); lineTo(center.x + d - a * 0.6f, center.y + a); close()
+                }
+            }
             val arrowColor = DormTokens.TextSecondary.copy(alpha = 0.72f)
-            drawPath(Path().apply {
-                moveTo(center.x, center.y - d - a)
-                lineTo(center.x - a, center.y - d + a * 0.6f)
-                lineTo(center.x + a, center.y - d + a * 0.6f)
-                close()
-            }, arrowColor)
-            drawPath(Path().apply {
-                moveTo(center.x, center.y + d + a)
-                lineTo(center.x - a, center.y + d - a * 0.6f)
-                lineTo(center.x + a, center.y + d - a * 0.6f)
-                close()
-            }, arrowColor)
-            drawPath(Path().apply {
-                moveTo(center.x - d - a, center.y)
-                lineTo(center.x - d + a * 0.6f, center.y - a)
-                lineTo(center.x - d + a * 0.6f, center.y + a)
-                close()
-            }, arrowColor)
-            drawPath(Path().apply {
-                moveTo(center.x + d + a, center.y)
-                lineTo(center.x + d - a * 0.6f, center.y - a)
-                lineTo(center.x + d - a * 0.6f, center.y + a)
-                close()
-            }, arrowColor)
+            for (path in arrowPaths) drawPath(path, arrowColor)
 
             drawCircle(
                 color = DormTokens.SafeGreen.copy(alpha = 0.92f),
@@ -1004,19 +1153,33 @@ private fun VirtualJoystick(
     }
 }
 
+private fun previewRangeTilesFor(type: BuildingType, level: Int, room: RoomState?): Float {
+    val watchMult = if (room?.hasTech(BuildingType.WATCH_TOWER) == true) 1.30f else 1.0f
+    return when (type) {
+        BuildingType.TURRET -> GameBalanceConfig.turretDef(level).rangeTiles * watchMult
+        BuildingType.FROST_TURRET -> 7.0f * watchMult
+        BuildingType.TESLA_COIL -> 6.5f * watchMult
+        BuildingType.GUILLOTINE -> 6.5f
+        else -> 0f
+    }
+}
+
 @Composable
 private fun BuildFacilitySheet(
     room: RoomState,
-    pos: GridPos,
     coins: Int,
     energy: Int,
     energyCostMult: Float,
+    onInspectedTypeChange: (BuildingType) -> Unit,
     onBuild: (BuildingType) -> Unit,
     onDismiss: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val items = if (selectedTab == 0) BuildingType.BUILDABLE_BASIC else BuildingType.BUILDABLE_TECH
     var inspectedType by remember(selectedTab) { mutableStateOf(items.first()) }
+    LaunchedEffect(inspectedType) {
+        onInspectedTypeChange(inspectedType)
+    }
 
     val (selCoin, selEnergy) = GameBalanceConfig.buildCost(inspectedType, 1, energyCostMult)
     val selAtLimit = room.countType(inspectedType) >= inspectedType.maxPerRoom
@@ -1026,14 +1189,14 @@ private fun BuildFacilitySheet(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0x55000000))
+            .background(Color(0x44000000))
             .clickable(onClick = onDismiss),
         contentAlignment = Alignment.BottomCenter
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(enabled = false, onClick = {}),
+                .pointerInput(Unit) { detectTapGestures {} },
             color = DormTokens.CardSurface,
             shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
             border = BorderStroke(1.dp, DormTokens.BorderAccent)
@@ -1041,8 +1204,8 @@ private fun BuildFacilitySheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1051,7 +1214,7 @@ private fun BuildFacilitySheet(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "${room.label} (${pos.x},${pos.y}) · ",
+                            text = "${room.label} 建造 · ",
                             color = DormTokens.TextPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
@@ -1116,7 +1279,7 @@ private fun BuildFacilitySheet(
                     contentPadding = PaddingValues(bottom = 4.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 228.dp)
+                        .heightIn(max = 186.dp)
                 ) {
                     items(items) { type ->
                         val (cCost, eCost) = GameBalanceConfig.buildCost(type, 1, energyCostMult)
@@ -1283,12 +1446,12 @@ private fun ControlsHelpDialog(onDismiss: () -> Unit) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("操作与图标说明", color = DormTokens.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                 val tips = listOf(
-                    "🕹 / WASD" to "方向移动寻找空宿舍（倒计时阶段）",
-                    "🖐 / 滚轮" to "单指拖拽移动视野，＋/－、双指或滚轮缩放",
-                    "🗺 小地图" to "点击/拖动小地图瞬移视角，白框为当前视野",
-                    "🛏 上床" to "走进空房后点亮，上床关门后点房间格子建造",
-                    "🔧 / 🏠 / 👹" to "应急修门 / 回到自己房间 / 切换追踪猛鬼",
-                    "👆 建造提示" to "面板中点图标查看道具说明，再点一次直接建造"
+                    "🕹 方向移动" to "倒计时阶段控制角色寻找空宿舍",
+                    "🖐 拖动缩放" to "单指拖屏移动，＋/－或双指缩放",
+                    "🗺 小地图" to "点击/拖动小地图瞬移视角",
+                    "🛏 上床防御" to "进空房点亮上床，再点地板建造",
+                    "🔧 功能按钮" to "应急修门 / 回到自己房间 / 追踪猛鬼",
+                    "👆 建造技巧" to "点图标预览说明与射程，再点直接建"
                 )
                 tips.forEach { (icon, desc) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1324,13 +1487,12 @@ private fun UpgradeBedDialog(
     room: RoomState,
     coins: Int,
     energy: Int,
-    energyMult: Float,
     onUpgrade: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val cur = GameBalanceConfig.bedDef(room.bedLevel)
     val next = if (room.bedLevel < 12) GameBalanceConfig.bedDef(room.bedLevel + 1) else null
-    val nextEnergy = next?.let { if (it.energyCost == 0) 0 else kotlin.math.max(1, (it.energyCost * energyMult).toInt()) } ?: 0
+    val nextEnergy = next?.energyCost ?: 0
     val doorOk = next == null || room.door.level >= next.requiredDoorLevel
     val canAfford = next != null && doorOk && coins >= next.coinCost && energy >= nextEnergy
 
@@ -1395,14 +1557,13 @@ private fun UpgradeDoorDialog(
     room: RoomState,
     coins: Int,
     energy: Int,
-    energyMult: Float,
     doorMult: Float,
     onUpgrade: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val cur = GameBalanceConfig.doorDef(room.door.level)
     val next = if (room.door.level < 12) GameBalanceConfig.doorDef(room.door.level + 1) else null
-    val nextEnergy = next?.let { if (it.energyCost == 0) 0 else kotlin.math.max(1, (it.energyCost * energyMult).toInt()) } ?: 0
+    val nextEnergy = next?.energyCost ?: 0
     val canAfford = next != null && !room.door.isBroken && coins >= next.coinCost && energy >= nextEnergy
 
     Dialog(onDismissRequest = onDismiss) {
@@ -1458,6 +1619,31 @@ private fun UpgradeDoorDialog(
     }
 }
 
+private fun buildingStatsSummary(type: BuildingType, level: Int): String {
+    return when (type) {
+        BuildingType.TURRET -> {
+            val d = GameBalanceConfig.turretDef(level)
+            "${d.name} · 伤害 ${d.damage.toInt()} · 射程 ${d.rangeTiles}格 · ${d.fireInterval}s/发"
+        }
+        BuildingType.GAME_CONSOLE -> {
+            val d = GameBalanceConfig.consoleDef(level)
+            "${d.name} · 产电 +${d.energyPerSec}/秒"
+        }
+        BuildingType.REPAIR_STATION -> {
+            val d = GameBalanceConfig.repairDef(level)
+            "${d.name} · 修门 +${(d.healPercentPerSec * 100).toInt()}%/秒"
+        }
+        BuildingType.COPPER_MINE -> {
+            val d = GameBalanceConfig.mineDef(level)
+            "${d.name} · 产金 +${d.coinPerSec}/秒"
+        }
+        else -> {
+            val cd = GameBalanceConfig.TECH_DEFS[type]?.cooldownSec ?: 0f
+            if (cd > 0f) "冷却 ${cd.toInt()}秒" else "被动持续生效"
+        }
+    }
+}
+
 @Composable
 private fun UpgradeBuildingDialog(
     room: RoomState,
@@ -1490,14 +1676,19 @@ private fun UpgradeBuildingDialog(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(building.type.shortDesc, color = DormTokens.TextSecondary, fontSize = 12.sp)
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+                Text("当前属性：${buildingStatsSummary(building.type, building.level)}", color = DormTokens.EnergyCyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
 
                 if (canLevelUp) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text("下一级：${buildingStatsSummary(building.type, nextLv)}", color = DormTokens.SafeGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(4.dp))
                     if (!consoleOk) {
                         Text("前置需求：需房间内有 Lv.$consoleReq 游戏机", color = DormTokens.DangerCrimson, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text("升级至 Lv.$nextLv：${buildingCostLabel(building.type, nextLv, energyMult)}", color = DormTokens.GoldYellow, fontSize = 13.sp)
+                    Text("升级费用：${buildingCostLabel(building.type, nextLv, energyMult)}", color = DormTokens.GoldYellow, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 } else {
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text("该设施已达满级", color = DormTokens.SafeGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
 
@@ -1647,9 +1838,9 @@ private fun MatchResultModalDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
                 Surface(
-                    color = DormTokens.GoldYellow.copy(alpha = 0.14f),
+                    color = if (state.isSpectatorMode) DormTokens.CardElevated else DormTokens.GoldYellow.copy(alpha = 0.14f),
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, DormTokens.GoldYellow.copy(alpha = 0.5f)),
+                    border = BorderStroke(1.dp, if (state.isSpectatorMode) DormTokens.BorderSubtle else DormTokens.GoldYellow.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -1657,8 +1848,12 @@ private fun MatchResultModalDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("获得蜜獾币奖励", color = DormTokens.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                        Text("+${state.rewardCoinsGranted} 蜜獾币", color = DormTokens.GoldYellow, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                        if (state.isSpectatorMode) {
+                            Text("AI 观战模式不计入战绩与蜜獾币", color = DormTokens.TextSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                        } else {
+                            Text("获得蜜獾币奖励", color = DormTokens.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text("+${state.rewardCoinsGranted} 蜜獾币", color = DormTokens.GoldYellow, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                        }
                     }
                 }
 

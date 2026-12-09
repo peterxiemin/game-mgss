@@ -38,7 +38,7 @@ class ClassicRulesPolicy : GameRulesPolicy {
 class TurboRulesPolicy : GameRulesPolicy {
     override val id = "turbo_rules"
     override val displayName = "高能快节奏 2x"
-    override val description = "经济产出翻倍、猛鬼成长加快 35%，180 秒天亮决战。"
+    override val description = "经济产出翻倍、猛鬼成长同步翻倍，180 秒天亮决战。"
     override val survivalVictorySeconds = 180f
 
     override fun computeBedIncome(room: RoomState, state: GameState): Int =
@@ -47,5 +47,5 @@ class TurboRulesPolicy : GameRulesPolicy {
     override fun computeTurretDamage(baseDamage: Float, metaBonuses: MetaBonuses): Float =
         baseDamage * metaBonuses.turretDamageMultiplier * 1.15f
 
-    override fun computeGhostXpGain(baseXp: Float, state: GameState): Float = baseXp * 1.35f
+    override fun computeGhostXpGain(baseXp: Float, state: GameState): Float = baseXp * 2.0f
 }

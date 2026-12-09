@@ -39,20 +39,20 @@ class ClassicGhostStrategy : GhostStrategy {
 
         return occupied.minByOrNull { room ->
             val dist = hypot((room.door.outsidePos.x - ghost.x).toDouble(), (room.door.outsidePos.y - ghost.y).toDouble()).toFloat()
-            val doorPenalty = room.door.level * 5.5f + (room.door.hp / 250f)
+            val doorPenalty = room.door.level * 5.5f + room.door.hpRatio * 4.0f
             val crossPenalty = if (room.isCrossfireRoom) 4.0f else 0f
-            val retreatPenalty = if (room.id == ghost.lastRetreatedFromRoomId && occupied.size > 1) 14.0f else 0f
+            val retreatPenalty = if (room.id == ghost.lastRetreatedFromRoomId && occupied.size > 1) 16.0f else 0f
             dist + doorPenalty + crossPenalty + retreatPenalty
         }?.id
     }
 
     override fun shouldRetreat(ghost: GhostStateData, state: GameState): Boolean {
         val target = state.roomById(ghost.targetRoomId)
-        // 若房门几乎将破 (<15%) 且鬼自身仍有 12% 以上血量，强行拼掉再撤
-        if (target != null && !target.door.isBroken && target.door.hpRatio < 0.15f && ghost.hpRatio > 0.12f) {
+        // 若房门几乎将破 (<15%) 且鬼自身仍有 16% 以上血量，强行拼掉再撤
+        if (target != null && !target.door.isBroken && target.door.hpRatio < 0.15f && ghost.hpRatio > 0.16f) {
             return false
         }
-        return ghost.hpRatio < 0.28f
+        return ghost.hpRatio < 0.35f
     }
 
     override fun shouldResumeHunt(ghost: GhostStateData, state: GameState): Boolean =
@@ -91,11 +91,13 @@ class WeakestFirstGhostStrategy : GhostStrategy {
         if (occupied.isEmpty()) return null
         return occupied.minByOrNull { room ->
             val turretCount = room.buildings.count { it.type == com.mgss.haunteddorm.game.model.BuildingType.TURRET }
-            room.door.level * 12f + turretCount * 4f + (room.door.hp / 200f)
+            val crossPenalty = if (room.isCrossfireRoom) 4.5f else 0f
+            val retreatPenalty = if (room.id == ghost.lastRetreatedFromRoomId && occupied.size > 1) 14.0f else 0f
+            room.door.level * 12f + turretCount * 4f + room.door.hpRatio * 4.0f + crossPenalty + retreatPenalty
         }?.id
     }
 
-    override fun shouldRetreat(ghost: GhostStateData, state: GameState): Boolean = ghost.hpRatio < 0.22f
+    override fun shouldRetreat(ghost: GhostStateData, state: GameState): Boolean = ghost.hpRatio < 0.35f
     override fun shouldResumeHunt(ghost: GhostStateData, state: GameState): Boolean = ghost.hpRatio >= 0.92f
 
     override fun decideSkill(ghost: GhostStateData, targetRoom: RoomState?, state: GameState): GhostSkillType? {

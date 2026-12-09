@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
         )
 
         val metaStore = MetaProgressStore(SharedPrefsKeyValueStore(this))
-        val soundManager = SoundManager(initialMuted = metaStore.isMuted)
+        val soundManager = SoundManager(initialMuted = metaStore.isMuted, context = this)
 
         setContent {
             HauntedDormTheme(darkTheme = true, dynamicColor = false) {

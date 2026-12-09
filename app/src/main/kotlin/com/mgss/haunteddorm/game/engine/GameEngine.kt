@@ -68,13 +68,13 @@ class GameEngine(
             0xFFFF8A65L, 0xFFCE93D8L, 0xFFF48FB1L
         )
         val aiNames = listOf("学霸小绿", "双马尾小紫", "眼镜侠阿黄", "熬夜哥橙", "电竞妹粉", "卷王阿蓝")
-        val starterCoins = 20.0 + metaBonuses.initialGoldBonus
 
         val survivors = mutableListOf<SurvivorState>()
         for (i in 0 until 6) {
             val isHumanPlayer = !config.isSpectatorMode && i == 0
             val avatarIdx = if (isHumanPlayer) config.playerAvatarIndex else (i % 3)
             val startPos = spawnStarts[i]
+            val starterCoins = 20.0 + if (isHumanPlayer) metaBonuses.initialGoldBonus else 0
             survivors.add(
                 SurvivorState(
                     id = i + 1,
@@ -118,6 +118,7 @@ class GameEngine(
             phase = GamePhase.COUNTDOWN,
             countdownRemaining = GameBalanceConfig.COUNTDOWN_SECONDS,
             survivalLimitSeconds = rulesPolicy.survivalVictorySeconds,
+            isSpectatorMode = config.isSpectatorMode,
             survivorStrategyId = config.survivorStrategyId,
             ghostStrategyId = config.ghostStrategyId,
             rulesPolicyId = config.rulesPolicyId
@@ -125,7 +126,7 @@ class GameEngine(
 
         addAlert(
             if (config.isSpectatorMode) "AI 观战中"
-            else "倒计时 30s · 找房上床",
+            else "寻找空宿舍 · 进房上床",
             isDanger = false,
             duration = 3.5f
         )
@@ -161,14 +162,21 @@ class GameEngine(
     }
 
     /**
-     * 查找玩家当前脚下所处的空房间（用于点亮“上床睡觉”按钮）。
+     * 查找玩家当前脚下（或门洞门槛内）所处的空房间（用于点亮“上床”按钮）。
      */
     fun getPlayerCurrentEmptyRoom(): RoomState? {
         val player = state.player() ?: return null
         if (!player.isAlive || player.isSleeping) return null
         val pos = GridPos(player.x.toInt(), player.y.toInt())
-        val room = GridPathfinder.findRoomAt(state, pos) ?: return null
-        return if (room.ownerSurvivorId == null || room.ownerSurvivorId == player.id) room else null
+        val insideRoom = GridPathfinder.findRoomAt(state, pos)
+        if (insideRoom != null) {
+            return if (insideRoom.ownerSurvivorId == null || insideRoom.ownerSurvivorId == player.id) insideRoom else null
+        }
+        return state.rooms.firstOrNull { r ->
+            (r.ownerSurvivorId == null || r.ownerSurvivorId == player.id) &&
+                pos == r.door.outsidePos &&
+                hypot(player.x - (r.door.insidePos.x + 0.5f), player.y - (r.door.insidePos.y + 0.5f)) <= 0.85f
+        }
     }
 
     fun enterBedInCurrentRoom(): Boolean {
@@ -182,6 +190,12 @@ class GameEngine(
         if (room.ownerSurvivorId != null && room.ownerSurvivorId != survivor.id) return false
         room.ownerSurvivorId = survivor.id
         room.door.isClosed = true
+        if (survivor.isPlayer && metaBonuses.doorHpMultiplier != 1f) {
+            val baseHp = GameBalanceConfig.doorDef(room.door.level).maxHp
+            val scaledMax = baseHp * metaBonuses.doorHpMultiplier
+            room.door.maxHp = scaledMax
+            room.door.hp = scaledMax
+        }
         survivor.roomId = room.id
         survivor.targetRoomId = room.id
         survivor.isSleeping = true
@@ -300,6 +314,14 @@ class GameEngine(
     private fun updatePlayerMovement(dt: Float) {
         val player = state.player() ?: return
         if (!player.isAlive || player.isSleeping) return
+
+        // 若天黑后玩家已经站在空房内（哪怕原地停住），立即自动上床保命
+        if (state.phase == GamePhase.PLAYING) {
+            getPlayerCurrentEmptyRoom()?.let {
+                occupyAndSleep(player, it)
+                return
+            }
+        }
 
         val speed = GameBalanceConfig.PLAYER_WALK_SPEED
         val joyLen = hypot(joystickDx, joystickDy)
@@ -595,7 +617,6 @@ class GameEngine(
             owner.energyRate = energyIncome.toDouble()
 
             if (owner.isPlayer) {
-                soundSink.play(SoundEffect.COIN)
                 spawnFloatingText(
                     room.bedPos.x + 0.5f,
                     room.bedPos.y + 0.1f,
@@ -611,6 +632,17 @@ class GameEngine(
                     )
                 }
             }
+        }
+
+        // 猛鬼在巡逻/追门/攻门/撤退时每秒获得少量保底成长经验，防止被低级炮台风筝后卡死
+        val g = state.ghost
+        val activeHunt = g.state == GhostState.PATROLLING ||
+            g.state == GhostState.MOVING_TO_DOOR ||
+            g.state == GhostState.ATTACKING_DOOR ||
+            g.state == GhostState.RETREATING
+        if (activeHunt && g.level < 12) {
+            val basePassive = GameBalanceConfig.ghostDef(g.level).xpToNext * GameBalanceConfig.GHOST_PASSIVE_XP_RATIO_PER_SEC
+            grantGhostXp(rulesPolicy.computeGhostXpGain(basePassive, state))
         }
     }
 
@@ -716,7 +748,7 @@ class GameEngine(
                 if (g.path.isEmpty()) {
                     g.path.addAll(GridPathfinder.findPath(state, cur, state.ghostSpawnPos))
                 }
-                moveGhostAlongPath(dt, g.moveSpeed * 1.25f * frostMoveMult)
+                moveGhostAlongPath(dt, g.moveSpeed * GameBalanceConfig.GHOST_RETREAT_SPEED_MULT * frostMoveMult)
                 if (hypot(state.ghostSpawnPos.x + 0.5f - g.x, state.ghostSpawnPos.y + 0.5f - g.y) < 0.65f) {
                     g.state = GhostState.HEALING
                     g.path.clear()
@@ -1009,7 +1041,7 @@ class GameEngine(
                 for (r in state.rooms) {
                     if (r.hasTech(BuildingType.EMP_JAMMER)) continue
                     for (b in r.buildings) {
-                        if (b.type == BuildingType.TURRET) {
+                        if (b.type == BuildingType.TURRET || b.type == BuildingType.FROST_TURRET || b.type == BuildingType.TESLA_COIL) {
                             val d = hypot(b.gridX + 0.5f - g.x, b.gridY + 0.5f - g.y)
                             if (d <= GameBalanceConfig.GHOST_SHOCK_RANGE_TILES) {
                                 b.disabledTimer = GameBalanceConfig.GHOST_SHOCK_TURRET_DISABLE_SEC
@@ -1086,7 +1118,8 @@ class GameEngine(
             room.buildings.clear()
             room.emergencyRepairRemaining = 0f
         }
-        grantGhostXp(45f)
+        val killXp = max(35f, GameBalanceConfig.ghostDef(state.ghost.level).xpToNext * 0.25f)
+        grantGhostXp(rulesPolicy.computeGhostXpGain(killXp, state))
         addAlert("${survivor.name} 已被猛鬼淘汰！", isDanger = true, duration = 4.0f)
     }
 
@@ -1131,7 +1164,7 @@ class GameEngine(
                     if (dist <= 6.5f) {
                         b.cooldownTimer = GameBalanceConfig.TECH_DEFS[BuildingType.GUILLOTINE]!!.cooldownSec
                         val execDmg = g.maxHp * 0.10f
-                        damageGhost(execDmg, room, owner, showPopup = true)
+                        damageGhost(execDmg, room, owner, showPopup = true, isExecute = true)
                         state.effects.add(
                             VisualEffect(
                                 id = nextId(),
@@ -1155,7 +1188,7 @@ class GameEngine(
                     val dist = hypot(g.x - cx, g.y - cy)
                     if (dist <= 7.0f * rangeMult) {
                         b.cooldownTimer = 1.3f / rateMult
-                        val dmg = rulesPolicy.computeTurretDamage(28f, metaBonuses)
+                        val dmg = rulesPolicy.computeTurretDamage(28f, if (owner.isPlayer) metaBonuses else MetaBonuses())
                         state.projectiles.add(
                             Projectile(
                                 id = nextId(),
@@ -1182,7 +1215,7 @@ class GameEngine(
                     if (dist <= 6.5f * rangeMult) {
                         b.cooldownTimer = 1.4f / rateMult
                         val rawDmg = max(45f, g.hp * 0.04f)
-                        val dmg = rulesPolicy.computeTurretDamage(rawDmg, metaBonuses)
+                        val dmg = rulesPolicy.computeTurretDamage(rawDmg, if (owner.isPlayer) metaBonuses else MetaBonuses())
                         damageGhost(dmg, room, owner, showPopup = owner.isPlayer)
                         state.effects.add(
                             VisualEffect(
@@ -1218,7 +1251,7 @@ class GameEngine(
                         b.cooldownTimer = effectiveInterval
                         b.lastFireElapsed = state.elapsedSeconds
                         val hasEmpCrit = room.hasTech(BuildingType.EMP_JAMMER) && random.nextFloat() < 0.20f
-                        val baseDmg = rulesPolicy.computeTurretDamage(def.damage, metaBonuses)
+                        val baseDmg = rulesPolicy.computeTurretDamage(def.damage, if (owner.isPlayer) metaBonuses else MetaBonuses())
                         val dmg = if (hasEmpCrit) baseDmg * 1.8f else baseDmg
                         val color = when {
                             hasEmpCrit -> 0xFFFF6D00L
@@ -1265,9 +1298,9 @@ class GameEngine(
                     g.frostSlowTimer = max(g.frostSlowTimer, 2.5f)
                 }
 
-                // 取款机黑科技：炮台命中偷取金币 2^(turretLv - 1)
+                // 取款机黑科技：炮台命中偷取金币 2 * turretLv（上限 48/发，防止后期指数通胀）
                 if (room != null && owner != null && owner.isAlive && room.hasTech(BuildingType.ATM)) {
-                    val stolen = 2.0.pow((p.turretLevel - 1).coerceIn(0, 10)).toInt()
+                    val stolen = (p.turretLevel * 2).coerceIn(2, 48)
                     owner.coins += stolen
                     owner.totalGoldEarned += stolen
                 }
@@ -1293,16 +1326,27 @@ class GameEngine(
         }
     }
 
-    private fun damageGhost(amount: Float, sourceRoom: RoomState?, owner: SurvivorState?, showPopup: Boolean) {
+    private fun damageGhost(
+        amount: Float,
+        sourceRoom: RoomState?,
+        owner: SurvivorState?,
+        showPopup: Boolean,
+        isExecute: Boolean = false
+    ) {
         val g = state.ghost
         if (g.state == GhostState.DEAD || amount <= 0f) return
-        g.hp = max(0f, g.hp - amount)
+        val effectiveAmount = if (!isExecute && g.state == GhostState.RETREATING && g.rootTimer <= 0f && g.stunTimer <= 0f) {
+            amount * (1f - GameBalanceConfig.GHOST_RETREAT_DMG_REDUCTION)
+        } else {
+            amount
+        }
+        g.hp = max(0f, g.hp - effectiveAmount)
         g.hitFlashTimer = 0.12f
         if (owner != null) {
-            owner.totalDamageDealt += amount
+            owner.totalDamageDealt += effectiveAmount
         }
-        if (showPopup && amount >= 1f) {
-            spawnFloatingText(g.x + (random.nextFloat() - 0.5f) * 0.4f, g.y - 0.35f, "-${amount.toInt()}", 0xFFFFD54FL)
+        if (showPopup && effectiveAmount >= 1f) {
+            spawnFloatingText(g.x + (random.nextFloat() - 0.5f) * 0.4f, g.y - 0.35f, "-${effectiveAmount.toInt()}", 0xFFFFD54FL)
         }
         if (g.hp <= 0f) {
             g.state = GhostState.DEAD
@@ -1349,6 +1393,10 @@ class GameEngine(
     }
 
     private fun grantMatchReward(won: Boolean) {
+        if (state.isSpectatorMode) {
+            state.rewardCoinsGranted = 0
+            return
+        }
         val base = if (won) 35 else 10
         val bonus = (state.elapsedSeconds / 30f).toInt().coerceAtMost(20)
         state.rewardCoinsGranted = base + bonus
@@ -1416,7 +1464,7 @@ class GameEngine(
         if (!owner.isAlive || !owner.isSleeping || room.bedLevel >= 12) return false
         val next = GameBalanceConfig.bedDef(room.bedLevel + 1)
         if (room.door.level < next.requiredDoorLevel) return false
-        val energyCost = adjustedEnergy(next.energyCost)
+        val energyCost = next.energyCost
         if (owner.coins < next.coinCost || owner.energy < energyCost) return false
 
         owner.coins -= next.coinCost
@@ -1432,13 +1480,14 @@ class GameEngine(
         val owner = room.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } } ?: return false
         if (!owner.isAlive || !owner.isSleeping || room.door.isBroken || room.door.level >= 12) return false
         val next = GameBalanceConfig.doorDef(room.door.level + 1)
-        val energyCost = adjustedEnergy(next.energyCost)
+        val energyCost = next.energyCost
         if (owner.coins < next.coinCost || owner.energy < energyCost) return false
 
         owner.coins -= next.coinCost
         owner.energy -= energyCost
         room.door.level += 1
-        val newMax = next.maxHp * metaBonuses.doorHpMultiplier
+        val doorMult = if (owner.isPlayer) metaBonuses.doorHpMultiplier else 1f
+        val newMax = next.maxHp * doorMult
         room.door.maxHp = newMax
         room.door.hp = newMax // 经典核心机制：升级门自动回满血
         if (owner.isPlayer) soundSink.play(SoundEffect.BUILD)
@@ -1454,7 +1503,8 @@ class GameEngine(
         if (room.buildingAt(pos) != null) return false
         if (room.countType(type) >= type.maxPerRoom) return false
 
-        val (coinCost, energyCost) = GameBalanceConfig.buildCost(type, 1, metaBonuses.energyCostMultiplier)
+        val energyMult = if (owner.isPlayer) metaBonuses.energyCostMultiplier else 1f
+        val (coinCost, energyCost) = GameBalanceConfig.buildCost(type, 1, energyMult)
         if (owner.coins < coinCost || owner.energy < energyCost) return false
 
         owner.coins -= coinCost
@@ -1487,7 +1537,8 @@ class GameEngine(
             if (room.maxConsoleLevel() < tDef.requiredConsoleLevel) return false
         }
 
-        val (coinCost, energyCost) = GameBalanceConfig.buildCost(b.type, nextLevel, metaBonuses.energyCostMultiplier)
+        val energyMult = if (owner.isPlayer) metaBonuses.energyCostMultiplier else 1f
+        val (coinCost, energyCost) = GameBalanceConfig.buildCost(b.type, nextLevel, energyMult)
         if (owner.coins < coinCost || owner.energy < energyCost) return false
 
         owner.coins -= coinCost
@@ -1504,10 +1555,11 @@ class GameEngine(
         if (!owner.isAlive) return false
         val b = room.buildingAt(pos) ?: return false
 
+        val energyMult = if (owner.isPlayer) metaBonuses.energyCostMultiplier else 1f
         var totalCoins = 0
         var totalEnergy = 0
         for (lv in 1..b.level) {
-            val (c, e) = GameBalanceConfig.buildCost(b.type, lv, metaBonuses.energyCostMultiplier)
+            val (c, e) = GameBalanceConfig.buildCost(b.type, lv, energyMult)
             totalCoins += c
             totalEnergy += e
         }
@@ -1533,9 +1585,6 @@ class GameEngine(
         }
         return true
     }
-
-    private fun adjustedEnergy(raw: Int): Int =
-        if (raw == 0) 0 else max(1, (raw * metaBonuses.energyCostMultiplier).toInt())
 
     private fun recomputeSurvivorRates(owner: SurvivorState, room: RoomState) {
         var coinRate = rulesPolicy.computeBedIncome(room, state).toDouble()
