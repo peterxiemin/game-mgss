@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -101,6 +102,7 @@ fun LobbyScreen(
     var showShopDialog by remember { mutableStateOf(false) }
     var showStrategyDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var showLockedGhostHint by remember { mutableStateOf(false) }
     var updateState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Idle) }
     var needInstallPermissionHint by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
@@ -245,6 +247,9 @@ fun LobbyScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(end = 8.dp),
                     color = Color(0xC8141022),
                     shape = RoundedCornerShape(20.dp),
                     border = BorderStroke(1.2.dp, DormTokens.BorderAccent)
@@ -254,6 +259,8 @@ fun LobbyScreen(
                         color = DormTokens.TextPrimary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }
@@ -273,12 +280,14 @@ fun LobbyScreen(
                             modifier = Modifier.size(26.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("蜜獾币 ", color = DormTokens.TextSecondary, fontSize = 11.sp)
+                        Text("蜜獾币 ", color = DormTokens.TextSecondary, fontSize = 11.sp, maxLines = 1, softWrap = false)
                         Text(
                             text = coins.toString(),
                             color = DormTokens.GoldYellow,
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -430,10 +439,11 @@ fun LobbyScreen(
                 border = BorderStroke(1.dp, activeHero.ringColor.copy(alpha = 0.75f))
             ) {
                 Text(
-                    text = "${activeHero.name} · ${survivorStrat.displayName}",
-                    color = activeHero.ringColor,
+                    text = if (showLockedGhostHint) "猎梦者操控模式将在二期开放" else activeHero.name,
+                    color = if (showLockedGhostHint) DormTokens.DangerCrimson else activeHero.ringColor,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
             }
@@ -459,6 +469,7 @@ fun LobbyScreen(
                             ringColor = hero.ringColor,
                             selected = isSelected,
                             onClick = {
+                                showLockedGhostHint = false
                                 selectedAvatar = hero.index
                                 metaStore.selectedAvatarIndex = hero.index
                             }
@@ -470,7 +481,7 @@ fun LobbyScreen(
                         ringColor = DormTokens.DangerCrimson,
                         selected = false,
                         isLockedHint = true,
-                        onClick = {}
+                        onClick = { showLockedGhostHint = !showLockedGhostHint }
                     )
                 }
             }
@@ -706,7 +717,7 @@ private fun LobbyAvatarChoiceSlot(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clickable(enabled = !isLockedHint, onClick = onClick)
+        modifier = Modifier.clickable(onClick = onClick)
     ) {
         Box(
             modifier = Modifier
@@ -757,16 +768,34 @@ private fun HoneyBadgerShopDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Image(
                             painter = painterResource(R.drawable.icon_honey_badger),
                             contentDescription = "蜜獾商店",
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(30.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("蜜獾商店 · 永久强化", color = DormTokens.GoldYellow, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            text = "蜜獾商店 · 永久强化",
+                            color = DormTokens.GoldYellow,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    Text("余 $coins", color = DormTokens.GoldYellow, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "余 $coins",
+                        color = DormTokens.GoldYellow,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -852,9 +881,9 @@ private fun StrategyConfigDialog(
             ) {
                 Text("可插拔策略配置", color = DormTokens.EnergyCyan, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                 Text(
-                    text = "后续自定义代码入口：game/strategy/ 与 game/config/GameBalanceConfig.kt",
+                    text = "自由组合舍友、猛鬼策略与规则倍率，即时应用于下局",
                     color = DormTokens.TextSecondary,
-                    fontSize = 11.sp
+                    fontSize = 11.5.sp
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 

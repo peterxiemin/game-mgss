@@ -113,38 +113,61 @@ class ClassicSurvivorStrategy : SurvivorStrategy {
             pickBestEmptyTileNearDoor(room)?.let { return SurvivorAction.Build(BuildingType.TURRET, it) }
         }
 
-        // 电力前置：床达到 Lv4 或已有一定金币时补游戏机
+        // 电力前置：床达到 Lv3 即可补 1 台游戏机，Lv4 补第 2 台游戏机
         val consoles = room.buildings.filter { it.type == BuildingType.GAME_CONSOLE }
-        if (consoles.isEmpty() && room.bedLevel >= 4 && survivor.coins >= 200) {
-            pickBestEmptyTileFarFromDoor(room)?.let { return SurvivorAction.Build(BuildingType.GAME_CONSOLE, it) }
+        val targetConsoles = if (room.bedLevel >= 4) 2 else 1
+        if (consoles.size < targetConsoles && room.bedLevel >= 3 && survivor.coins >= 200) {
+            val empty = pickBestEmptyTileFarFromDoor(room)
+            if (empty != null) return SurvivorAction.Build(BuildingType.GAME_CONSOLE, empty)
+            if (consoles.isEmpty() && turrets.size > 1) {
+                turrets.minByOrNull { it.level }?.let { return SurvivorAction.SellBuilding(it.pos) }
+            }
         }
 
-        // 维修台（最多 2~3 座）
+        // 维修台（最多 2 座）
         val repairs = room.buildings.filter { it.type == BuildingType.REPAIR_STATION }
         if (repairs.size < 2 && room.bedLevel >= 4 && survivor.coins >= 64) {
             pickBestEmptyTileFarFromDoor(room)?.let { return SurvivorAction.Build(BuildingType.REPAIR_STATION, it) }
         }
 
-        // 优先建造关键黑科技（能量罩、冰箱、圣水、聚宝盆、寒冰塔、电磁线圈等）
+        // 矿机（中期补充经济，不卡首台游戏机）
+        val mines = room.buildings.filter { it.type == BuildingType.COPPER_MINE }
+        if (mines.size < 2 && room.bedLevel >= 5 && consoles.isNotEmpty() && survivor.coins >= 128) {
+            pickBestEmptyTileFarFromDoor(room)?.let { return SurvivorAction.Build(BuildingType.COPPER_MINE, it) }
+        }
+
+        // 若格子已满且尚未建游戏机，卖掉一座最低级炮台腾位
+        if (room.buildableTiles().isEmpty() && consoles.isEmpty() && survivor.coins >= 200) {
+            turrets.minByOrNull { it.level }?.let { return SurvivorAction.SellBuilding(it.pos) }
+        }
+
+        // 优先建造关键黑科技（先建性价比低耗电控场，再补高耗电大件）
         val techPriority = listOf(
-            BuildingType.ENERGY_SHIELD,
-            BuildingType.FRIDGE,
-            BuildingType.HOLY_WATER,
-            BuildingType.TALISMAN_LAUNCHER,
-            BuildingType.TRAP_NET,
             BuildingType.GOLD_MAGNET,
             BuildingType.FROST_TURRET,
+            BuildingType.FRIDGE,
+            BuildingType.TRAP_NET,
+            BuildingType.HOLY_WATER,
             BuildingType.TESLA_COIL,
+            BuildingType.THORNS,
+            BuildingType.ENERGY_SHIELD,
+            BuildingType.TALISMAN_LAUNCHER,
             BuildingType.ATM,
-            BuildingType.EMP_JAMMER,
             BuildingType.BARBED_MINE,
-            BuildingType.WATCH_TOWER
+            BuildingType.WATCH_TOWER,
+            BuildingType.EMP_JAMMER,
+            BuildingType.GUILLOTINE,
+            BuildingType.PARTICLE_ACCELERATOR
         )
         for (tech in techPriority) {
             if (!room.hasTech(tech)) {
                 val cost = GameBalanceConfig.buildCost(tech, 1)
                 if (survivor.energy >= cost.second && survivor.coins >= cost.first) {
-                    pickBestEmptyTileFarFromDoor(room)?.let { return SurvivorAction.Build(tech, it) }
+                    val emptyTile = pickBestEmptyTileFarFromDoor(room)
+                    if (emptyTile != null) return SurvivorAction.Build(tech, emptyTile)
+                    if (turrets.size > 3) {
+                        turrets.minByOrNull { it.level }?.let { return SurvivorAction.SellBuilding(it.pos) }
+                    }
                 }
             }
         }
@@ -170,12 +193,26 @@ class ClassicSurvivorStrategy : SurvivorStrategy {
             }
         }
 
-        // 升级游戏机
+        // 升级游戏机、维修台与矿机
         val lowestConsole = consoles.minByOrNull { it.level }
         if (lowestConsole != null && lowestConsole.level < 6) {
             val nextCon = GameBalanceConfig.consoleDef(lowestConsole.level + 1)
             if (survivor.coins >= nextCon.coinCost) {
                 return SurvivorAction.UpgradeBuilding(lowestConsole.pos)
+            }
+        }
+        val lowestRepair = repairs.minByOrNull { it.level }
+        if (lowestRepair != null && lowestRepair.level < 4) {
+            val nextRep = GameBalanceConfig.repairDef(lowestRepair.level + 1)
+            if (survivor.coins >= nextRep.coinCost && survivor.energy >= nextRep.energyCost) {
+                return SurvivorAction.UpgradeBuilding(lowestRepair.pos)
+            }
+        }
+        val lowestMine = mines.minByOrNull { it.level }
+        if (lowestMine != null && lowestMine.level < 4) {
+            val nextMine = GameBalanceConfig.mineDef(lowestMine.level + 1)
+            if (survivor.coins >= nextMine.coinCost && survivor.energy >= nextMine.energyCost) {
+                return SurvivorAction.UpgradeBuilding(lowestMine.pos)
             }
         }
 
@@ -212,16 +249,21 @@ class GreedyEconomyStrategy : SurvivorStrategy {
             return SurvivorAction.UpgradeDoor
         }
 
-        if (room.countType(BuildingType.TURRET) < 2 && survivor.coins >= 8) {
+        val turrets = room.buildings.filter { it.type == BuildingType.TURRET }
+        if (turrets.size < 2 && survivor.coins >= 8) {
             pickBestEmptyTileNearDoor(room)?.let { return SurvivorAction.Build(BuildingType.TURRET, it) }
         }
-        if (room.countType(BuildingType.COPPER_MINE) < 2 && survivor.coins >= 128 && room.bedLevel >= 4) {
+        val mines = room.buildings.filter { it.type == BuildingType.COPPER_MINE }
+        if (mines.size < 2 && survivor.coins >= 128 && room.bedLevel >= 4) {
             pickBestEmptyTileFarFromDoor(room)?.let { return SurvivorAction.Build(BuildingType.COPPER_MINE, it) }
         }
-        if (room.countType(BuildingType.GAME_CONSOLE) < 2 && survivor.coins >= 200 && room.bedLevel >= 4) {
-            pickBestEmptyTileFarFromDoor(room)?.let { return SurvivorAction.Build(BuildingType.GAME_CONSOLE, it) }
+        val consoles = room.buildings.filter { it.type == BuildingType.GAME_CONSOLE }
+        if (consoles.size < 2 && survivor.coins >= 200 && room.bedLevel >= 4) {
+            val empty = pickBestEmptyTileFarFromDoor(room)
+            if (empty != null) return SurvivorAction.Build(BuildingType.GAME_CONSOLE, empty)
+            if (turrets.size > 1) turrets.minByOrNull { it.level }?.let { return SurvivorAction.SellBuilding(it.pos) }
         }
-        for (tech in listOf(BuildingType.GOLD_MAGNET, BuildingType.ATM)) {
+        for (tech in listOf(BuildingType.GOLD_MAGNET, BuildingType.ATM, BuildingType.ENERGY_SHIELD, BuildingType.FRIDGE, BuildingType.TESLA_COIL)) {
             if (!room.hasTech(tech)) {
                 val cost = GameBalanceConfig.buildCost(tech, 1)
                 if (survivor.coins >= cost.first && survivor.energy >= cost.second) {
@@ -230,7 +272,22 @@ class GreedyEconomyStrategy : SurvivorStrategy {
             }
         }
 
-        val minTurret = room.buildings.filter { it.type == BuildingType.TURRET }.minByOrNull { it.level }
+        val lowestConsole = consoles.minByOrNull { it.level }
+        if (lowestConsole != null && lowestConsole.level < 6) {
+            val nextCon = GameBalanceConfig.consoleDef(lowestConsole.level + 1)
+            if (survivor.coins >= nextCon.coinCost) {
+                return SurvivorAction.UpgradeBuilding(lowestConsole.pos)
+            }
+        }
+        val lowestMine = mines.minByOrNull { it.level }
+        if (lowestMine != null && lowestMine.level < 4) {
+            val nextMine = GameBalanceConfig.mineDef(lowestMine.level + 1)
+            if (survivor.coins >= nextMine.coinCost && survivor.energy >= nextMine.energyCost) {
+                return SurvivorAction.UpgradeBuilding(lowestMine.pos)
+            }
+        }
+
+        val minTurret = turrets.minByOrNull { it.level }
         if (minTurret != null && minTurret.level < 12) {
             val next = GameBalanceConfig.turretDef(minTurret.level + 1)
             if (room.maxConsoleLevel() >= next.requiredConsoleLevel &&
@@ -273,26 +330,50 @@ class FortressDefenseStrategy : SurvivorStrategy {
         if (turrets.size < 7 && survivor.coins >= 8) {
             pickBestEmptyTileNearDoor(room)?.let { return SurvivorAction.Build(BuildingType.TURRET, it) }
         }
-        if (room.countType(BuildingType.REPAIR_STATION) < 3 && survivor.coins >= 64) {
+        val repairs = room.buildings.filter { it.type == BuildingType.REPAIR_STATION }
+        if (repairs.size < 3 && survivor.coins >= 64) {
             pickBestEmptyTileFarFromDoor(room)?.let { return SurvivorAction.Build(BuildingType.REPAIR_STATION, it) }
         }
-        if (room.countType(BuildingType.GAME_CONSOLE) < 1 && survivor.coins >= 200) {
-            pickBestEmptyTileFarFromDoor(room)?.let { return SurvivorAction.Build(BuildingType.GAME_CONSOLE, it) }
+        val consoles = room.buildings.filter { it.type == BuildingType.GAME_CONSOLE }
+        if (consoles.isEmpty() && survivor.coins >= 200) {
+            val empty = pickBestEmptyTileFarFromDoor(room)
+            if (empty != null) return SurvivorAction.Build(BuildingType.GAME_CONSOLE, empty)
+            if (turrets.size > 3) turrets.minByOrNull { it.level }?.let { return SurvivorAction.SellBuilding(it.pos) }
         }
         for (tech in listOf(
-            BuildingType.FRIDGE, BuildingType.ENERGY_SHIELD, BuildingType.HOLY_WATER, BuildingType.THORNS,
-            BuildingType.FROST_TURRET, BuildingType.TESLA_COIL, BuildingType.EMP_JAMMER,
-            BuildingType.BARBED_MINE, BuildingType.TALISMAN_LAUNCHER, BuildingType.TRAP_NET,
+            BuildingType.FROST_TURRET, BuildingType.FRIDGE, BuildingType.HOLY_WATER, BuildingType.TRAP_NET,
+            BuildingType.THORNS, BuildingType.TESLA_COIL, BuildingType.ENERGY_SHIELD,
+            BuildingType.BARBED_MINE, BuildingType.TALISMAN_LAUNCHER, BuildingType.EMP_JAMMER,
             BuildingType.PARTICLE_ACCELERATOR
         )) {
             if (!room.hasTech(tech)) {
                 val cost = GameBalanceConfig.buildCost(tech, 1)
                 if (survivor.coins >= cost.first && survivor.energy >= cost.second) {
-                    pickBestEmptyTileFarFromDoor(room)?.let { return SurvivorAction.Build(tech, it) }
+                    val empty = pickBestEmptyTileFarFromDoor(room)
+                    if (empty != null) return SurvivorAction.Build(tech, empty)
+                    if (turrets.size > 4) turrets.minByOrNull { it.level }?.let { return SurvivorAction.SellBuilding(it.pos) }
                 }
             }
         }
         if (canAffordBed(survivor, room)) return SurvivorAction.UpgradeBed
+        val nextBed = if (room.bedLevel < 12) GameBalanceConfig.bedDef(room.bedLevel + 1) else null
+        if (nextBed != null && room.door.level < nextBed.requiredDoorLevel && canAffordDoor(survivor, room)) {
+            return SurvivorAction.UpgradeDoor
+        }
+        val lowestConsole = consoles.minByOrNull { it.level }
+        if (lowestConsole != null && lowestConsole.level < 6) {
+            val nextCon = GameBalanceConfig.consoleDef(lowestConsole.level + 1)
+            if (survivor.coins >= nextCon.coinCost) {
+                return SurvivorAction.UpgradeBuilding(lowestConsole.pos)
+            }
+        }
+        val lowestRepair = repairs.minByOrNull { it.level }
+        if (lowestRepair != null && lowestRepair.level < 4) {
+            val nextRep = GameBalanceConfig.repairDef(lowestRepair.level + 1)
+            if (survivor.coins >= nextRep.coinCost && survivor.energy >= nextRep.energyCost) {
+                return SurvivorAction.UpgradeBuilding(lowestRepair.pos)
+            }
+        }
         val minTurret = turrets.minByOrNull { it.level }
         if (minTurret != null && minTurret.level < 12) {
             val next = GameBalanceConfig.turretDef(minTurret.level + 1)

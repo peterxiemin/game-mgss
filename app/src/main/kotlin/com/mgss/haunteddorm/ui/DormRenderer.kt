@@ -3,12 +3,14 @@ package com.mgss.haunteddorm.ui
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -58,56 +60,75 @@ data class DormSpriteAtlas(
 
 @Composable
 fun rememberDormSpriteAtlas(): DormSpriteAtlas {
-    val survivorIdles = listOf(
-        ImageBitmap.imageResource(R.drawable.sprite_survivor),
-        ImageBitmap.imageResource(R.drawable.sprite_survivor_2),
-        ImageBitmap.imageResource(R.drawable.sprite_survivor_3)
-    )
-    return DormSpriteAtlas(
-        ghost = ImageBitmap.imageResource(R.drawable.sprite_ghost),
-        survivors = survivorIdles,
-        survivorFrames = listOf(
-            SurvivorSpriteFrames(
-                idle = survivorIdles[0],
-                stepLeft = ImageBitmap.imageResource(R.drawable.sprite_survivor_step_l),
-                stepRight = ImageBitmap.imageResource(R.drawable.sprite_survivor_step_r)
+    val ghost = ImageBitmap.imageResource(R.drawable.sprite_ghost)
+    val s0 = ImageBitmap.imageResource(R.drawable.sprite_survivor)
+    val s1 = ImageBitmap.imageResource(R.drawable.sprite_survivor_2)
+    val s2 = ImageBitmap.imageResource(R.drawable.sprite_survivor_3)
+    val s0L = ImageBitmap.imageResource(R.drawable.sprite_survivor_step_l)
+    val s0R = ImageBitmap.imageResource(R.drawable.sprite_survivor_step_r)
+    val s1L = ImageBitmap.imageResource(R.drawable.sprite_survivor_2_step_l)
+    val s1R = ImageBitmap.imageResource(R.drawable.sprite_survivor_2_step_r)
+    val s2L = ImageBitmap.imageResource(R.drawable.sprite_survivor_3_step_l)
+    val s2R = ImageBitmap.imageResource(R.drawable.sprite_survivor_3_step_r)
+    val bed = ImageBitmap.imageResource(R.drawable.sprite_bed)
+    val doorWood = ImageBitmap.imageResource(R.drawable.sprite_door_wood)
+    val doorIron = ImageBitmap.imageResource(R.drawable.sprite_door_iron)
+    val turret = ImageBitmap.imageResource(R.drawable.sprite_turret)
+    val console = ImageBitmap.imageResource(R.drawable.sprite_console)
+    val repair = ImageBitmap.imageResource(R.drawable.sprite_repair)
+    val mine = ImageBitmap.imageResource(R.drawable.sprite_mine)
+    val shield = ImageBitmap.imageResource(R.drawable.sprite_shield_tech)
+    val fridge = ImageBitmap.imageResource(R.drawable.sprite_tech_fridge)
+    val talisman = ImageBitmap.imageResource(R.drawable.sprite_talisman_tech)
+    val atm = ImageBitmap.imageResource(R.drawable.sprite_tech_atm)
+    val trapNet = ImageBitmap.imageResource(R.drawable.sprite_tech_trap_net)
+    val thorns = ImageBitmap.imageResource(R.drawable.sprite_tech_thorns)
+    val guillotine = ImageBitmap.imageResource(R.drawable.sprite_tech_guillotine)
+    val watchTower = ImageBitmap.imageResource(R.drawable.sprite_tech_watch_tower)
+    val accelerator = ImageBitmap.imageResource(R.drawable.sprite_tech_accelerator)
+    val holyWater = ImageBitmap.imageResource(R.drawable.sprite_tech_holy_water)
+    val frostTurret = ImageBitmap.imageResource(R.drawable.sprite_tech_frost_turret)
+    val teslaCoil = ImageBitmap.imageResource(R.drawable.sprite_tech_tesla_coil)
+    val goldMagnet = ImageBitmap.imageResource(R.drawable.sprite_tech_gold_magnet)
+    val empJammer = ImageBitmap.imageResource(R.drawable.sprite_tech_emp_jammer)
+    val barbedMine = ImageBitmap.imageResource(R.drawable.sprite_tech_barbed_mine)
+
+    return remember(ghost, s0, s1, s2, bed, doorWood, doorIron, turret) {
+        val survivorIdles = listOf(s0, s1, s2)
+        DormSpriteAtlas(
+            ghost = ghost,
+            survivors = survivorIdles,
+            survivorFrames = listOf(
+                SurvivorSpriteFrames(idle = s0, stepLeft = s0L, stepRight = s0R),
+                SurvivorSpriteFrames(idle = s1, stepLeft = s1L, stepRight = s1R),
+                SurvivorSpriteFrames(idle = s2, stepLeft = s2L, stepRight = s2R)
             ),
-            SurvivorSpriteFrames(
-                idle = survivorIdles[1],
-                stepLeft = ImageBitmap.imageResource(R.drawable.sprite_survivor_2_step_l),
-                stepRight = ImageBitmap.imageResource(R.drawable.sprite_survivor_2_step_r)
-            ),
-            SurvivorSpriteFrames(
-                idle = survivorIdles[2],
-                stepLeft = ImageBitmap.imageResource(R.drawable.sprite_survivor_3_step_l),
-                stepRight = ImageBitmap.imageResource(R.drawable.sprite_survivor_3_step_r)
+            bed = bed,
+            doorWood = doorWood,
+            doorIron = doorIron,
+            turret = turret,
+            console = console,
+            repair = repair,
+            mine = mine,
+            techSprites = mapOf(
+                BuildingType.ENERGY_SHIELD to shield,
+                BuildingType.FRIDGE to fridge,
+                BuildingType.TALISMAN_LAUNCHER to talisman,
+                BuildingType.ATM to atm,
+                BuildingType.TRAP_NET to trapNet,
+                BuildingType.THORNS to thorns,
+                BuildingType.GUILLOTINE to guillotine,
+                BuildingType.WATCH_TOWER to watchTower,
+                BuildingType.PARTICLE_ACCELERATOR to accelerator,
+                BuildingType.HOLY_WATER to holyWater,
+                BuildingType.FROST_TURRET to frostTurret,
+                BuildingType.TESLA_COIL to teslaCoil,
+                BuildingType.GOLD_MAGNET to goldMagnet,
+                BuildingType.EMP_JAMMER to empJammer,
+                BuildingType.BARBED_MINE to barbedMine
             )
-        ),
-        bed = ImageBitmap.imageResource(R.drawable.sprite_bed),
-        doorWood = ImageBitmap.imageResource(R.drawable.sprite_door_wood),
-        doorIron = ImageBitmap.imageResource(R.drawable.sprite_door_iron),
-        turret = ImageBitmap.imageResource(R.drawable.sprite_turret),
-        console = ImageBitmap.imageResource(R.drawable.sprite_console),
-        repair = ImageBitmap.imageResource(R.drawable.sprite_repair),
-        mine = ImageBitmap.imageResource(R.drawable.sprite_mine),
-        techSprites = mapOf(
-            BuildingType.ENERGY_SHIELD to ImageBitmap.imageResource(R.drawable.sprite_shield_tech),
-            BuildingType.FRIDGE to ImageBitmap.imageResource(R.drawable.sprite_tech_fridge),
-            BuildingType.TALISMAN_LAUNCHER to ImageBitmap.imageResource(R.drawable.sprite_talisman_tech),
-            BuildingType.ATM to ImageBitmap.imageResource(R.drawable.sprite_tech_atm),
-            BuildingType.TRAP_NET to ImageBitmap.imageResource(R.drawable.sprite_tech_trap_net),
-            BuildingType.THORNS to ImageBitmap.imageResource(R.drawable.sprite_tech_thorns),
-            BuildingType.GUILLOTINE to ImageBitmap.imageResource(R.drawable.sprite_tech_guillotine),
-            BuildingType.WATCH_TOWER to ImageBitmap.imageResource(R.drawable.sprite_tech_watch_tower),
-            BuildingType.PARTICLE_ACCELERATOR to ImageBitmap.imageResource(R.drawable.sprite_tech_accelerator),
-            BuildingType.HOLY_WATER to ImageBitmap.imageResource(R.drawable.sprite_tech_holy_water),
-            BuildingType.FROST_TURRET to ImageBitmap.imageResource(R.drawable.sprite_tech_frost_turret),
-            BuildingType.TESLA_COIL to ImageBitmap.imageResource(R.drawable.sprite_tech_tesla_coil),
-            BuildingType.GOLD_MAGNET to ImageBitmap.imageResource(R.drawable.sprite_tech_gold_magnet),
-            BuildingType.EMP_JAMMER to ImageBitmap.imageResource(R.drawable.sprite_tech_emp_jammer),
-            BuildingType.BARBED_MINE to ImageBitmap.imageResource(R.drawable.sprite_tech_barbed_mine)
         )
-    )
+    }
 }
 
 private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -156,6 +177,8 @@ fun doorScreenCenter(door: DoorState, camera: CameraController): Offset {
     }
 }
 
+private val rangeDashEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)
+
 /**
  * 60fps 全地图顶视角 Canvas 渲染器。
  */
@@ -164,13 +187,21 @@ fun DrawScope.renderDormWorld(
     camera: CameraController,
     atlas: DormSpriteAtlas,
     selectedTile: GridPos?,
-    animTimeSec: Float
+    animTimeSec: Float,
+    previewRangeCenter: GridPos? = null,
+    previewRangeTiles: Float = 0f,
+    watchedSurvivorId: Int? = null
 ) {
     val tile = camera.tilePx
     val ox = camera.offsetX
     val oy = camera.offsetY
     val player = state.player()
     val playerRoomId = player?.roomId
+    val watchedRoomId = if (state.isSpectatorMode) {
+        state.survivors.firstOrNull { it.id == watchedSurvivorId }?.roomId
+    } else {
+        playerRoomId
+    }
 
     // 1. 仅绘制可见区域内的走廊/外墙网格（避免全图 1500+ 格无谓绘制）
     val bounds = camera.visibleTileBounds()
@@ -218,8 +249,9 @@ fun DrawScope.renderDormWorld(
         style = Stroke(width = (tile * 0.06f).coerceAtLeast(2f))
     )
 
-    // 3. 逐间绘制 16 间异形多联骨牌宿舍
+    // 3. 逐间视口裁剪绘制 16 间异形多联骨牌宿舍
     for (room in state.rooms) {
+        if (room.maxX < minX || room.minX > maxX || room.maxY < minY || room.minY > maxY) continue
         renderIrregularRoom(
             room = room,
             state = state,
@@ -227,17 +259,18 @@ fun DrawScope.renderDormWorld(
             oy = oy,
             tile = tile,
             atlas = atlas,
-            isPlayerRoom = room.id == playerRoomId,
+            isPlayerRoom = room.id == watchedRoomId,
             animTimeSec = animTimeSec
         )
     }
 
-    // 4. 选中格高亮提示（玩家房间空地绿色可建提示 / 选中黄框）
+    // 4. 选中格高亮提示（玩家房间空地绿色可建提示 / 选中黄框 / 炮台射程预览圈）
     val pRoom = state.roomById(playerRoomId)
     if (pRoom != null && player?.isAlive == true && player.isSleeping) {
-        for (empty in pRoom.buildableTiles()) {
-            val ex = ox + empty.x * tile
-            val ey = oy + empty.y * tile
+        for (pos in pRoom.floorTiles) {
+            if (pos == pRoom.bedPos || pos == pRoom.door.insidePos || pRoom.buildingAt(pos) != null) continue
+            val ex = ox + pos.x * tile
+            val ey = oy + pos.y * tile
             drawRoundRect(
                 color = DormTokens.SafeGreen.copy(alpha = 0.14f),
                 topLeft = Offset(ex + 3f, ey + 3f),
@@ -245,6 +278,22 @@ fun DrawScope.renderDormWorld(
                 cornerRadius = CornerRadius(6f, 6f)
             )
         }
+    }
+    if (previewRangeCenter != null && previewRangeTiles > 0f) {
+        val rCx = ox + (previewRangeCenter.x + 0.5f) * tile
+        val rCy = oy + (previewRangeCenter.y + 0.5f) * tile
+        val rPx = previewRangeTiles * tile
+        drawCircle(
+            color = DormTokens.EnergyCyan.copy(alpha = 0.10f),
+            radius = rPx,
+            center = Offset(rCx, rCy)
+        )
+        drawCircle(
+            color = DormTokens.EnergyCyan.copy(alpha = 0.72f),
+            radius = rPx,
+            center = Offset(rCx, rCy),
+            style = Stroke(width = 3f, pathEffect = rangeDashEffect)
+        )
     }
     if (selectedTile != null) {
         val sx = ox + selectedTile.x * tile
@@ -410,10 +459,40 @@ fun DrawScope.renderDormWorld(
                 val r = ef.radius * tile * (1.15f - t * 0.7f)
                 drawCircle(eColor.copy(alpha = t * 0.85f), r, Offset(ex, ey), style = Stroke(width = 4.5f))
             }
-            VisualEffectType.FOOTSTEP_DUST -> Unit
-            else -> {
-                drawCircle(eColor.copy(alpha = t * 0.7f), ef.radius * tile * 0.7f, Offset(ex, ey))
+            VisualEffectType.GUILLOTINE_SLASH -> {
+                val r = ef.radius * tile * (0.45f + (1f - t) * 0.55f)
+                drawLine(eColor.copy(alpha = t * 0.95f), Offset(ex - r, ey - r), Offset(ex + r, ey + r), strokeWidth = 6f, cap = StrokeCap.Round)
+                drawLine(eColor.copy(alpha = t * 0.95f), Offset(ex + r, ey - r), Offset(ex - r, ey + r), strokeWidth = 6f, cap = StrokeCap.Round)
             }
+            VisualEffectType.TRAP_NET -> {
+                val r = ef.radius * tile * 0.65f
+                drawCircle(eColor.copy(alpha = (t * 0.7f).coerceAtLeast(0.35f)), r, Offset(ex, ey), style = Stroke(width = 3f))
+                for (i in -1..1) {
+                    val off = i * r * 0.45f
+                    drawLine(eColor.copy(alpha = 0.65f), Offset(ex - r * 0.8f, ey + off), Offset(ex + r * 0.8f, ey + off), strokeWidth = 2f)
+                    drawLine(eColor.copy(alpha = 0.65f), Offset(ex + off, ey - r * 0.8f), Offset(ex + off, ey + r * 0.8f), strokeWidth = 2f)
+                }
+            }
+            VisualEffectType.TALISMAN_CHARM -> {
+                val r = ef.radius * tile * (0.55f + (1f - t) * 0.35f)
+                drawCircle(eColor.copy(alpha = t * 0.75f), r, Offset(ex, ey), style = Stroke(width = 3.5f))
+                withTransform({ rotate(degrees = (1f - t) * 140f, pivot = Offset(ex, ey)) }) {
+                    val s = r * 0.65f
+                    drawRect(eColor.copy(alpha = t * 0.85f), Offset(ex - s / 2f, ey - s / 2f), Size(s, s), style = Stroke(width = 3f))
+                }
+            }
+            VisualEffectType.SHIELD_BURST -> {
+                val r1 = ef.radius * tile * (1.05f - t * 0.5f)
+                val r2 = r1 * 0.72f
+                drawCircle(eColor.copy(alpha = t * 0.85f), r1, Offset(ex, ey), style = Stroke(width = 4f))
+                drawCircle(eColor.copy(alpha = t * 0.65f), r2, Offset(ex, ey), style = Stroke(width = 2.5f))
+            }
+            VisualEffectType.HIT_SPARK -> {
+                val r = ef.radius * tile * (0.35f + (1f - t) * 0.55f)
+                drawLine(eColor.copy(alpha = t * 0.9f), Offset(ex - r, ey), Offset(ex + r, ey), strokeWidth = 3f, cap = StrokeCap.Round)
+                drawLine(eColor.copy(alpha = t * 0.9f), Offset(ex, ey - r), Offset(ex, ey + r), strokeWidth = 3f, cap = StrokeCap.Round)
+            }
+            VisualEffectType.FOOTSTEP_DUST -> Unit
         }
     }
 
@@ -470,41 +549,64 @@ private fun DrawScope.renderIrregularRoom(
         }
     }
 
-    // 2. 自动沿着不规则房间外边界绘制立体混凝土墙（房门所在边留出通道）
+    // 2. 使用预计算的静态墙体线段（零堆分配）
     val door = room.door
     val wallOuter = (tile * 0.14f).coerceAtLeast(6f)
     val wallInner = (tile * 0.07f).coerceAtLeast(3f)
-    for (pos in room.floorTiles) {
-        val left = ox + pos.x * tile
-        val top = oy + pos.y * tile
-        val right = left + tile
-        val bottom = top + tile
-
-        if (GridPos(pos.x, pos.y - 1) !in room.floorTiles && !(pos == door.insidePos && door.doorSide == DoorSide.TOP)) {
-            drawLine(DormTokens.WallSide, Offset(left - 2f, top), Offset(right + 2f, top), strokeWidth = wallOuter)
-            drawLine(DormTokens.WallTop, Offset(left - 1f, top), Offset(right + 1f, top), strokeWidth = wallInner)
-        }
-        if (GridPos(pos.x, pos.y + 1) !in room.floorTiles && !(pos == door.insidePos && door.doorSide == DoorSide.BOTTOM)) {
-            drawLine(DormTokens.WallSide, Offset(left - 2f, bottom), Offset(right + 2f, bottom), strokeWidth = wallOuter)
-            drawLine(DormTokens.WallTop, Offset(left - 1f, bottom), Offset(right + 1f, bottom), strokeWidth = wallInner)
-        }
-        if (GridPos(pos.x - 1, pos.y) !in room.floorTiles && !(pos == door.insidePos && door.doorSide == DoorSide.LEFT)) {
-            drawLine(DormTokens.WallSide, Offset(left, top - 2f), Offset(left, bottom + 2f), strokeWidth = wallOuter)
-            drawLine(DormTokens.WallTop, Offset(left, top - 1f), Offset(left, bottom + 1f), strokeWidth = wallInner)
-        }
-        if (GridPos(pos.x + 1, pos.y) !in room.floorTiles && !(pos == door.insidePos && door.doorSide == DoorSide.RIGHT)) {
-            drawLine(DormTokens.WallSide, Offset(right, top - 2f), Offset(right, bottom + 2f), strokeWidth = wallOuter)
-            drawLine(DormTokens.WallTop, Offset(right, top - 1f), Offset(right, bottom + 1f), strokeWidth = wallInner)
+    for (seg in room.wallSegments) {
+        val sx1 = ox + seg.x1 * tile
+        val sy1 = oy + seg.y1 * tile
+        val sx2 = ox + seg.x2 * tile
+        val sy2 = oy + seg.y2 * tile
+        val isHoriz = seg.y1 == seg.y2
+        if (isHoriz) {
+            drawLine(DormTokens.WallSide, Offset(sx1 - 2f, sy1), Offset(sx2 + 2f, sy2), strokeWidth = wallOuter)
+            drawLine(DormTokens.WallTop, Offset(sx1 - 1f, sy1), Offset(sx2 + 1f, sy2), strokeWidth = wallInner)
+        } else {
+            drawLine(DormTokens.WallSide, Offset(sx1, sy1 - 2f), Offset(sx2, sy2 + 2f), strokeWidth = wallOuter)
+            drawLine(DormTokens.WallTop, Offset(sx1, sy1 - 1f), Offset(sx2, sy2 + 1f), strokeWidth = wallInner)
         }
     }
 
-    // 3. 床位 + 入睡角色 + 等级标签 + 可升级金色箭头提示
+    // 3. 床位 + 盖被入睡角色 + Zzz 呼吸动效 + 等级标签 + 可升级金色箭头提示
     val bedCx = ox + (room.bedPos.x + 0.5f) * tile
     val bedCy = oy + (room.bedPos.y + 0.5f) * tile
+    if (room.bedLevel >= 7 && !isDead) {
+        drawCircle(
+            color = DormTokens.GoldYellow.copy(alpha = 0.22f),
+            radius = tile * 0.54f,
+            center = Offset(bedCx, bedCy)
+        )
+    }
     drawSpriteAt(atlas.bed, bedCx, bedCy, tile * 0.98f, alpha = if (isDead) 0.45f else 1f)
     if (owner != null && owner.isAlive && owner.isSleeping) {
         val avatarBmp = atlas.survivors[owner.avatarIndex.coerceIn(0, atlas.survivors.lastIndex)]
-        drawSpriteAt(avatarBmp, bedCx, bedCy - tile * 0.08f, tile * 0.72f)
+        drawSpriteAt(avatarBmp, bedCx, bedCy - tile * 0.14f, tile * 0.64f)
+        // 被子覆盖效果（表现真正“躺平睡觉”）
+        val quiltColor = Color(owner.colorHex).copy(alpha = 0.78f)
+        drawRoundRect(
+            color = quiltColor,
+            topLeft = Offset(bedCx - tile * 0.27f, bedCy - tile * 0.02f),
+            size = Size(tile * 0.54f, tile * 0.34f),
+            cornerRadius = CornerRadius(tile * 0.09f, tile * 0.09f)
+        )
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.40f),
+            topLeft = Offset(bedCx - tile * 0.25f, bedCy - tile * 0.02f),
+            size = Size(tile * 0.50f, tile * 0.07f),
+            cornerRadius = CornerRadius(3f, 3f)
+        )
+        // 呼吸 Zzz 浮动提示
+        val zPhase = (animTimeSec * 0.75f + room.id * 0.37f) % 1f
+        val zAlpha = ((1f - zPhase) * 200).toInt().coerceIn(30, 210)
+        val zColor = (zAlpha shl 24) or 0xA7F3D0
+        drawCanvasLabel(
+            if (zPhase < 0.5f) "z" else "Z",
+            bedCx + tile * 0.26f,
+            bedCy - tile * (0.28f + zPhase * 0.24f),
+            tile * (0.16f + zPhase * 0.06f),
+            zColor
+        )
         drawCanvasLabel(
             if (room.bedLevel > 1) "L${room.bedLevel}" else room.label,
             bedCx,
@@ -521,7 +623,13 @@ private fun DrawScope.renderIrregularRoom(
             }
         }
     } else if (owner == null) {
-        drawCanvasLabel(room.label, bedCx, bedCy + tile * 0.44f, tile * 0.21f, 0xFFA7A2C2.toInt())
+        drawCanvasLabel(
+            "${room.label}·${room.floorTiles.size - 2}格",
+            bedCx,
+            bedCy + tile * 0.44f,
+            tile * 0.19f,
+            0xFFA7A2C2.toInt()
+        )
     }
 
     // 4. 房门建筑（玄关踏垫 + 实体门扇 + 钢制门柱 + 门内血条与可升级标识）
@@ -563,24 +671,20 @@ private fun DrawScope.renderIrregularRoom(
         val thick = (tile * 0.34f).coerceAtLeast(16f)
 
         if (isVertical) {
-            // 门框上下门柱
+            // 门框上下门柱 + 真实木门/铁门贴图 + 高阶等级光边
             drawRect(postColor, Offset(doorCx - thick * 0.60f, doorCy - span / 2f - 2f), Size(thick * 1.20f, tile * 0.14f))
             drawRect(postColor, Offset(doorCx - thick * 0.60f, doorCy + span / 2f - tile * 0.14f + 2f), Size(thick * 1.20f, tile * 0.14f))
-            // 门扇主体 + 高光与门锁扣
-            drawRoundRect(
-                color = tierColor,
-                topLeft = Offset(doorCx - thick / 2f, doorCy - span / 2f + tile * 0.06f),
-                size = Size(thick, span - tile * 0.12f),
-                cornerRadius = CornerRadius(6f, 6f)
-            )
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.25f),
-                topLeft = Offset(doorCx - thick * 0.28f, doorCy - span * 0.32f),
-                size = Size(thick * 0.56f, span * 0.64f),
-                cornerRadius = CornerRadius(4f, 4f),
-                style = Stroke(width = 2f)
-            )
-            drawCircle(Color(0xFFFFD54F), radius = (tile * 0.055f).coerceAtLeast(3.5f), center = Offset(doorCx, doorCy))
+            val doorBmp = if (door.level >= 4) atlas.doorIron else atlas.doorWood
+            drawSpriteAt(doorBmp, doorCx, doorCy, tile * 0.92f)
+            if (door.level >= 7) {
+                drawRoundRect(
+                    color = tierColor.copy(alpha = 0.78f),
+                    topLeft = Offset(doorCx - thick / 2f, doorCy - span / 2f + tile * 0.06f),
+                    size = Size(thick, span - tile * 0.12f),
+                    cornerRadius = CornerRadius(6f, 6f),
+                    style = Stroke(width = 3f)
+                )
+            }
             if (door.hitFlashTimer > 0f) {
                 drawRoundRect(
                     color = Color(0x88FF3B5C),
@@ -590,24 +694,20 @@ private fun DrawScope.renderIrregularRoom(
                 )
             }
         } else {
-            // 门框左右门柱
+            // 门框左右门柱 + 旋转90°门贴图 + 高阶等级光边
             drawRect(postColor, Offset(doorCx - span / 2f - 2f, doorCy - thick * 0.60f), Size(tile * 0.14f, thick * 1.20f))
             drawRect(postColor, Offset(doorCx + span / 2f - tile * 0.14f + 2f, doorCy - thick * 0.60f), Size(tile * 0.14f, thick * 1.20f))
-            // 门扇主体
-            drawRoundRect(
-                color = tierColor,
-                topLeft = Offset(doorCx - span / 2f + tile * 0.06f, doorCy - thick / 2f),
-                size = Size(span - tile * 0.12f, thick),
-                cornerRadius = CornerRadius(6f, 6f)
-            )
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.25f),
-                topLeft = Offset(doorCx - span * 0.32f, doorCy - thick * 0.28f),
-                size = Size(span * 0.64f, thick * 0.56f),
-                cornerRadius = CornerRadius(4f, 4f),
-                style = Stroke(width = 2f)
-            )
-            drawCircle(Color(0xFFFFD54F), radius = (tile * 0.055f).coerceAtLeast(3.5f), center = Offset(doorCx, doorCy))
+            val doorBmp = if (door.level >= 4) atlas.doorIron else atlas.doorWood
+            drawSpriteAt(doorBmp, doorCx, doorCy, tile * 0.92f, angleDeg = 90f)
+            if (door.level >= 7) {
+                drawRoundRect(
+                    color = tierColor.copy(alpha = 0.78f),
+                    topLeft = Offset(doorCx - span / 2f + tile * 0.06f, doorCy - thick / 2f),
+                    size = Size(span - tile * 0.12f, thick),
+                    cornerRadius = CornerRadius(6f, 6f),
+                    style = Stroke(width = 3f)
+                )
+            }
             if (door.hitFlashTimer > 0f) {
                 drawRoundRect(
                     color = Color(0x88FF3B5C),
@@ -677,12 +777,29 @@ private fun DrawScope.renderBuilding(
 
     when (b.type) {
         BuildingType.TURRET -> {
+            val tierRim = when {
+                b.level >= 12 -> DormTokens.GoldYellow
+                b.level >= 9 -> DormTokens.GhostPurple
+                b.level >= 5 -> DormTokens.EnergyCyan
+                else -> DormTokens.SafeGreen
+            }
+            drawCircle(Color(0x880B0914), radius = tile * 0.42f, center = Offset(cx, cy))
+            drawCircle(tierRim.copy(alpha = 0.62f * alpha), radius = tile * 0.42f, center = Offset(cx, cy), style = Stroke(width = 2.5f))
             val angleDeg = Math.toDegrees(b.angleRad.toDouble()).toFloat()
-            drawSpriteAt(atlas.turret, cx, cy, tile * 0.90f, angleDeg = angleDeg, alpha = alpha)
+            drawSpriteAt(atlas.turret, cx, cy, tile * 0.86f, angleDeg = angleDeg, alpha = alpha)
         }
-        BuildingType.GAME_CONSOLE -> drawSpriteAt(atlas.console, cx, cy, tile * 0.90f, alpha = alpha)
-        BuildingType.REPAIR_STATION -> drawSpriteAt(atlas.repair, cx, cy, tile * 0.88f, alpha = alpha)
-        BuildingType.COPPER_MINE -> drawSpriteAt(atlas.mine, cx, cy, tile * 0.90f, alpha = alpha)
+        BuildingType.GAME_CONSOLE -> {
+            drawCircle(Color(0x660B0914), radius = tile * 0.41f, center = Offset(cx, cy))
+            drawSpriteAt(atlas.console, cx, cy, tile * 0.88f, alpha = alpha)
+        }
+        BuildingType.REPAIR_STATION -> {
+            drawCircle(Color(0x660B0914), radius = tile * 0.41f, center = Offset(cx, cy))
+            drawSpriteAt(atlas.repair, cx, cy, tile * 0.86f, alpha = alpha)
+        }
+        BuildingType.COPPER_MINE -> {
+            drawCircle(Color(0x660B0914), radius = tile * 0.41f, center = Offset(cx, cy))
+            drawSpriteAt(atlas.mine, cx, cy, tile * 0.88f, alpha = alpha)
+        }
         else -> {
             val techBmp = atlas.techSprites[b.type]
             if (techBmp != null) {
