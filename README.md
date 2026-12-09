@@ -47,4 +47,9 @@ keyPassword=your-key-password
 ./gradlew assembleRelease
 ```
 
-推送形如 `v1.0.1` 的 Git Tag 会自动触发 `.github/workflows/release.yml` 运行测试、构建已签名 APK 并发布到 GitHub Releases。
+## 分支保护、自动版本号与发布流程
+
+- **分支保护**：`main` 分支要求通过 Pull Request 合并，且必须通过 `Android CI`（`test-and-build`）检查。
+- **自动递增版本号**：每次合入 `main` 且涉及应用/构建改动时，[release.yml](.github/workflows/release.yml) 会调用 [scripts/compute-next-version.py](scripts/compute-next-version.py) 根据自上一个 `v*` Tag 以来的 Conventional Commits 自动递增 `versionName`（SemVer）与 `versionCode`（`major * 10000 + minor * 100 + patch`），构建统一签名的 APK 并发布到 GitHub Releases。
+- **Agent 操作规范**：详见 [AGENTS.md](AGENTS.md) 与工作区技能 [.agents/skills/release-workflow/SKILL.md](.agents/skills/release-workflow/SKILL.md)。
+
