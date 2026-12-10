@@ -172,7 +172,13 @@ class GameEngine(
         if (!canCommandPlayerGhost()) return false
         val g = state.ghost
         val room = state.roomById(roomId) ?: return false
-        if (!roomHasLivingOwner(room)) return false
+        if (!roomHasLivingOwner(room)) {
+            val msg = "${room.label} 为空房间，请点击有人宿舍门进攻"
+            if (state.alerts.lastOrNull()?.message != msg) {
+                addAlert(msg, isDanger = false, duration = 2.0f)
+            }
+            return false
+        }
         val dest = if (room.door.isBroken) room.bedPos else room.door.outsidePos
         val path = playerGhostPathTo(dest) ?: return false
         val start = GridPos(g.x.toInt(), g.y.toInt())
@@ -905,12 +911,16 @@ class GameEngine(
         when (g.state) {
             GhostState.RETREATING -> {
                 val cur = GridPos(g.x.toInt(), g.y.toInt())
+                val arrivalRadius = if (playerControlled) 0.45f else 0.65f
                 if (g.path.isEmpty()) {
-                    g.path.addAll(GridPathfinder.findPath(state, cur, state.ghostSpawnPos))
+                    if (cur != state.ghostSpawnPos) {
+                        g.path.addAll(GridPathfinder.findPath(state, cur, state.ghostSpawnPos))
+                    } else if (hypot(state.ghostSpawnPos.x + 0.5f - g.x, state.ghostSpawnPos.y + 0.5f - g.y) >= arrivalRadius) {
+                        g.path.add(state.ghostSpawnPos)
+                    }
                 }
                 val speed = g.moveSpeed * GameBalanceConfig.GHOST_RETREAT_SPEED_MULT * frostMoveMult
                 moveGhostAlongPath(dt, speed * if (playerControlled) rageMoveMult else 1f)
-                val arrivalRadius = if (playerControlled) 0.45f else 0.65f
                 if (hypot(state.ghostSpawnPos.x + 0.5f - g.x, state.ghostSpawnPos.y + 0.5f - g.y) < arrivalRadius) {
                     g.state = GhostState.HEALING
                     g.path.clear()
@@ -953,8 +963,12 @@ class GameEngine(
                 }
                 val dest = room.door.outsidePos
                 val cur = GridPos(g.x.toInt(), g.y.toInt())
-                if (g.path.isEmpty() && cur != dest) {
-                    g.path.addAll(GridPathfinder.findPath(state, cur, dest))
+                if (g.path.isEmpty()) {
+                    if (cur != dest) {
+                        g.path.addAll(GridPathfinder.findPath(state, cur, dest))
+                    } else if (hypot(dest.x + 0.5f - g.x, dest.y + 0.5f - g.y) >= 0.45f) {
+                        g.path.add(dest)
+                    }
                 }
                 val speed = g.moveSpeed * frostMoveMult * rageMoveMult
                 moveGhostAlongPath(dt, speed)
@@ -1023,12 +1037,16 @@ class GameEngine(
                     return
                 }
                 val cur = GridPos(g.x.toInt(), g.y.toInt())
-                if (g.path.isEmpty() && cur != room.bedPos) {
-                    g.path.addAll(GridPathfinder.findPath(state, cur, room.bedPos, setOf(room.id)))
+                val arrivalRadius = if (playerControlled) 0.45f else 0.65f
+                if (g.path.isEmpty()) {
+                    if (cur != room.bedPos) {
+                        g.path.addAll(GridPathfinder.findPath(state, cur, room.bedPos, setOf(room.id)))
+                    } else if (hypot(room.bedPos.x + 0.5f - g.x, room.bedPos.y + 0.5f - g.y) >= arrivalRadius) {
+                        g.path.add(room.bedPos)
+                    }
                 }
                 val speed = g.moveSpeed * 1.15f * frostMoveMult
                 moveGhostAlongPath(dt, speed * if (playerControlled) rageMoveMult else 1f)
-                val arrivalRadius = if (playerControlled) 0.45f else 0.65f
                 if (hypot(room.bedPos.x + 0.5f - g.x, room.bedPos.y + 0.5f - g.y) < arrivalRadius) {
                     eliminateSurvivor(owner, room)
                     g.targetRoomId = null
@@ -1057,13 +1075,19 @@ class GameEngine(
             ghostDepartureRoom = null
             g.vx = 0f
             g.vy = 0f
-            val room = state.rooms.asSequence()
-                .filter { !it.door.isBroken && roomHasLivingOwner(it) }
-                .map { it to hypot(it.door.outsidePos.x + 0.5f - g.x, it.door.outsidePos.y + 0.5f - g.y) }
-                .filter { (_, distance) -> distance < 0.75f }
-                .minByOrNull { (_, distance) -> distance }
-                ?.first
-            if (room != null) setPlayerGhostAction(GhostState.ATTACKING_DOOR, room.id, emptyList())
+            val room = findSnapRoomOnJoystickRelease()
+            if (room != null) {
+                val doorDist = hypot(room.door.outsidePos.x + 0.5f - g.x, room.door.outsidePos.y + 0.5f - g.y)
+                if (!room.door.isBroken && doorDist < 0.75f) {
+                    if (g.state == GhostState.ATTACKING_DOOR && g.targetRoomId == room.id) {
+                        g.path.clear()
+                    } else {
+                        setPlayerGhostAction(GhostState.ATTACKING_DOOR, room.id, emptyList())
+                    }
+                } else {
+                    commandGhostAttackRoom(room.id)
+                }
+            }
             return false
         }
 
@@ -1091,6 +1115,7 @@ class GameEngine(
                 }
             }
         }
+        val blocked = (nextX != targetX) || (nextY != targetY)
         if (nextX != targetX) g.vx = 0f
         if (nextY != targetY) g.vy = 0f
         g.x = nextX
@@ -1105,7 +1130,63 @@ class GameEngine(
                 eliminateSurvivor(survivor, room = room)
             }
         }
+        val pushRoom = if (blocked) findPushAttackDoorRoom(joystickDx, joystickDy) else null
+        if (pushRoom != null) {
+            if (g.state != GhostState.ATTACKING_DOOR || g.targetRoomId != pushRoom.id) {
+                g.state = GhostState.ATTACKING_DOOR
+                g.targetRoomId = pushRoom.id
+                g.attackDurationOnCurrentDoor = 0f
+                g.path.clear()
+                if (g.atkTimer <= 0f) g.atkTimer = 0.1f
+            }
+            ghostDepartureRoom = pushRoom
+            return false
+        }
+        if (g.state != GhostState.PATROLLING) {
+            g.state = GhostState.PATROLLING
+            g.targetRoomId = null
+            g.attackDurationOnCurrentDoor = 0f
+            g.path.clear()
+        }
         return true
+    }
+
+    private fun findPushAttackDoorRoom(dx: Float, dy: Float): RoomState? {
+        val g = state.ghost
+        val joyLen = hypot(dx, dy)
+        if (joyLen <= 0.05f) return null
+        return state.rooms.asSequence()
+            .filter { !it.door.isBroken && roomHasLivingOwner(it) }
+            .mapNotNull { room ->
+                val doorDist = hypot(room.door.outsidePos.x + 0.5f - g.x, room.door.outsidePos.y + 0.5f - g.y)
+                if (doorDist >= 0.95f) return@mapNotNull null
+                val toDoorX = room.door.insidePos.x + 0.5f - g.x
+                val toDoorY = room.door.insidePos.y + 0.5f - g.y
+                val toDoorLen = hypot(toDoorX, toDoorY)
+                if (toDoorLen <= 0.001f) return@mapNotNull null
+                val alignment = (dx * toDoorX + dy * toDoorY) / (joyLen * toDoorLen)
+                if (alignment > 0.35f) room to doorDist else null
+            }
+            .minByOrNull { (_, distance) -> distance }
+            ?.first
+    }
+
+    private fun findSnapRoomOnJoystickRelease(): RoomState? {
+        val g = state.ghost
+        val start = GridPos(g.x.toInt(), g.y.toInt())
+        GridPathfinder.findRoomAt(state, start)
+            ?.takeIf { it.door.isBroken && roomHasLivingOwner(it) }
+            ?.let { return it }
+        return state.rooms.asSequence()
+            .filter { roomHasLivingOwner(it) }
+            .map { it to hypot(it.door.outsidePos.x + 0.5f - g.x, it.door.outsidePos.y + 0.5f - g.y) }
+            .filter { (_, distance) -> distance < 1.50f }
+            .sortedBy { (_, distance) -> distance }
+            .firstOrNull { (room, _) ->
+                start == room.door.outsidePos ||
+                    GridPathfinder.findPath(state, start, room.door.outsidePos).let { it.isNotEmpty() && it.size <= 2 }
+            }
+            ?.first
     }
 
     private fun isGhostPositionWalkable(x: Float, y: Float): Boolean =
