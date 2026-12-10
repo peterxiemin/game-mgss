@@ -23,3 +23,14 @@ app/build/
 *.keystore
 __pycache__/
 *.pyc
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+id_rsa
+id_ed25519
+google-services.json
+*service-account*.json

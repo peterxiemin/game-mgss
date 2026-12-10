@@ -18,9 +18,10 @@ Always follow the rules in `AGENTS.md` at the repository root.
      `git fetch origin main && git worktree add ../game-mgss-wt-<topic> -b <type>/<topic> origin/main`
    - Use Conventional Commit prefixes (`feat:`, `fix:`, `chore:`, `feat!:`) because `.github/workflows/release.yml` determines the next SemVer (`patch` / `minor` / `major`) and `versionCode = major * 10000 + minor * 100 + patch` from commits since the latest `v*` tag.
 2. **Pre-PR Verification**:
+   - Run `python3 scripts/security-check.py`
    - Run `python3 -m unittest discover -s scripts -p 'test_*.py' -v`
    - Run `./gradlew testDebugUnitTest assembleDebug --no-daemon`
-   - Verify `git diff --cached --name-only` contains no secrets (`keystore.properties`, `*.jks`, `local.properties`, `*.apk`).
+   - Verify `git diff --cached --name-only` (and `python3 scripts/security-check.py --staged`) contains no secrets, personal paths, personal emails, or sensitive files (`keystore.properties`, `*.jks`, `local.properties`, `.env`, `*.apk`).
 3. **PR & Auto-Merge**:
    - Push branch and open PR with `gh pr create --repo peterxiemin/game-mgss --base main ... --body-file -` (use a single-quoted heredoc so backticks/`->` are not shell-interpreted).
    - Enable Auto-Merge immediately: `gh pr merge <PR_NUM> --repo peterxiemin/game-mgss --auto --squash --delete-branch` (or `gh pr merge <PR_NUM> --repo peterxiemin/game-mgss --squash --delete-branch` if CI already passed).
