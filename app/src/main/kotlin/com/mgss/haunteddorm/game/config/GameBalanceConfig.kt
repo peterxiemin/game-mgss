@@ -28,6 +28,8 @@ object GameBalanceConfig {
     const val GHOST_PASSIVE_XP_RATIO_PER_SEC = 0.015f
     const val GHOST_RETREAT_HEAL_PER_SEC_RATIO = 0.14f
     const val GHOST_LEVEL_UP_HEAL_RATIO = 0.30f
+    const val GHOST_RAGE_UNLOCK_LEVEL = 3
+    const val GHOST_SHOCK_UNLOCK_LEVEL = 5
     const val GHOST_RAGE_DURATION = 4.0f
     const val GHOST_RAGE_COOLDOWN = 22.0f
     const val GHOST_RAGE_ATK_MULT = 1.35f

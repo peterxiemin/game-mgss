@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -311,6 +312,8 @@ fun DrawScope.renderDormWorld(
         )
     }
 
+    if (state.isGhostPlayerMode) renderGhostTarget(state, camera)
+
     // 4.5 地面脚步轻尘（绘制在走廊角色脚下）
     for (ef in state.effects) {
         if (ef.type != VisualEffectType.FOOTSTEP_DUST) continue
@@ -382,10 +385,11 @@ fun DrawScope.renderDormWorld(
         val gy = oy + g.y * tile
         val floatY = gy + sin(g.animPhase) * (tile * 0.06f)
 
-        if (g.isRaging) {
+        if (g.isRaging || state.isGhostPlayerMode && g.state != GhostState.HEALING) {
+            val glow = if (g.isRaging) Color(0x99FF1744) else DormTokens.DangerCrimson.copy(alpha = 0.46f)
             drawCircle(
                 brush = Brush.radialGradient(
-                    listOf(Color(0x99FF1744), Color.Transparent),
+                    listOf(glow, Color.Transparent),
                     center = Offset(gx, floatY),
                     radius = tile * 1.45f
                 ),
@@ -404,7 +408,7 @@ fun DrawScope.renderDormWorld(
             )
         }
 
-        drawSpriteAt(atlas.ghost, gx, floatY, tile * 1.42f)
+        drawSpriteAt(atlas.ghost, gx, floatY, tile * 1.42f, flipX = state.isGhostPlayerMode && g.facingLeft)
 
         if (g.frostSlowTimer > 0f) {
             drawCircle(Color(0xFF38BDF8).copy(alpha = 0.72f), tile * 0.76f, Offset(gx, floatY), style = Stroke(width = 4f))
@@ -427,7 +431,8 @@ fun DrawScope.renderDormWorld(
         drawRect(Color(0xCC000000), Offset(barX - 1f, barY - 1f), Size(barW + 2f, barH + 5f))
         drawRect(DormTokens.DangerCrimson, Offset(barX, barY), Size(barW * g.hpRatio, barH))
         drawRect(DormTokens.GhostPurple, Offset(barX, barY + barH + 1f), Size(barW * g.xpRatio, 3f))
-        drawCanvasLabel("Lv.${g.level}", gx, barY - 4f, tile * 0.24f, 0xFFFFD54F.toInt())
+        val name = if (state.isGhostPlayerMode) "我 · Lv.${g.level}" else "Lv.${g.level}"
+        drawCanvasLabel(name, gx, barY - 4f, tile * 0.24f, 0xFFFFD54F.toInt())
     }
 
     // 7. 炮弹飞行轨迹
@@ -512,8 +517,9 @@ fun DrawScope.renderDormWorld(
 
     // 10. 玩家门受击时的屏幕边缘危险红光暗角
     val pDoor = pRoom?.door
-    if (pDoor != null && pDoor.underAttackTimer > 0f) {
-        val pulseAlpha = 0.22f + 0.12f * sin(animTimeSec * 8f)
+    if (state.isGhostPlayerMode || pDoor != null && pDoor.underAttackTimer > 0f) {
+        val pulseAlpha = if (state.isGhostPlayerMode) 0.14f + (1f - g.hpRatio) * 0.26f
+        else 0.22f + 0.12f * sin(animTimeSec * 8f)
         drawRect(
             brush = Brush.radialGradient(
                 listOf(Color.Transparent, Color(0xFFFF1744).copy(alpha = pulseAlpha)),
@@ -523,6 +529,35 @@ fun DrawScope.renderDormWorld(
             size = size
         )
     }
+}
+
+private fun DrawScope.renderGhostTarget(state: GameState, camera: CameraController) {
+    val g = state.ghost
+    val tile = camera.tilePx
+    val ox = camera.offsetX
+    val oy = camera.offsetY
+    val lineWidth = (tile * 0.045f).coerceAtLeast(2f)
+    if (g.path.isNotEmpty()) {
+        val path = Path().apply {
+            moveTo(ox + g.x * tile, oy + g.y * tile)
+            for (pos in g.path) lineTo(ox + (pos.x + 0.5f) * tile, oy + (pos.y + 0.5f) * tile)
+        }
+        drawPath(path, DormTokens.GhostAccent.copy(alpha = 0.52f), style = Stroke(lineWidth, pathEffect = rangeDashEffect))
+    }
+    val target = state.roomById(g.targetRoomId) ?: return
+    val door = doorScreenCenter(target.door, camera)
+    val half = tile * 0.66f
+    val topLeft = door - Offset(half, half)
+    val boxSize = Size(half * 2f, half * 2f)
+    val radius = CornerRadius(tile * 0.23f)
+    drawRoundRect(DormTokens.DangerCrimson.copy(alpha = 0.12f), topLeft, boxSize, radius)
+    drawRoundRect(
+        DormTokens.DangerCrimson,
+        topLeft,
+        boxSize,
+        radius,
+        style = Stroke(lineWidth, pathEffect = rangeDashEffect)
+    )
 }
 
 private fun DrawScope.renderIrregularRoom(

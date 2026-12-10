@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,8 +23,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -53,8 +57,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,6 +74,7 @@ import com.mgss.haunteddorm.game.engine.NoOpSoundSink
 import com.mgss.haunteddorm.game.engine.SoundEffect
 import com.mgss.haunteddorm.game.engine.SoundSink
 import com.mgss.haunteddorm.game.model.MatchConfig
+import com.mgss.haunteddorm.game.model.PlayerRole
 import com.mgss.haunteddorm.game.strategy.StrategyRegistry
 import com.mgss.haunteddorm.ui.design.DormTokens
 import com.mgss.haunteddorm.update.AppUpdater
@@ -91,6 +98,8 @@ private val PLAYABLE_CHARACTERS = listOf(
     PlayableCharacterDef(1, "双马尾", "双马尾", R.drawable.sprite_survivor_2, Color(0xFFC084FC)),
     PlayableCharacterDef(2, "眼镜侠", "眼镜侠", R.drawable.sprite_survivor_3, DormTokens.GoldYellow)
 )
+private val GHOST_CHARACTER =
+    PlayableCharacterDef(3, "猎梦者", "猎梦者", R.drawable.sprite_ghost, DormTokens.DangerCrimson)
 
 @Composable
 fun LobbyScreen(
@@ -112,7 +121,7 @@ fun LobbyScreen(
     var audioBadgeMuted by remember {
         mutableStateOf(metaStore.isMuted || (!metaStore.isBgmEnabled && !metaStore.isSfxEnabled))
     }
-    var showLockedGhostHint by remember { mutableStateOf(false) }
+    var selectedRole by remember { mutableStateOf(metaStore.selectedPlayerRole) }
     var updateState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Idle) }
     var needInstallPermissionHint by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
@@ -164,7 +173,8 @@ fun LobbyScreen(
     val survivorStrat = StrategyRegistry.getSurvivorStrategy(survivorStratId)
     val ghostStrat = StrategyRegistry.getGhostStrategy(ghostStratId)
     val rulesPolicy = StrategyRegistry.getRulesPolicy(rulesPolicyId)
-    val activeHero = PLAYABLE_CHARACTERS[selectedAvatar.coerceIn(0, PLAYABLE_CHARACTERS.lastIndex)]
+    val ghostSelected = selectedRole == PlayerRole.GHOST
+    val activeHero = if (ghostSelected) GHOST_CHARACTER else PLAYABLE_CHARACTERS[selectedAvatar]
 
     Box(
         modifier = Modifier
@@ -198,8 +208,8 @@ fun LobbyScreen(
                 .align(Alignment.CenterEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(end = 12.dp)
-                .offset(y = (-24).dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .offset(y = (-64).dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             val hasAffordableUpgrade = remember(coins, shopRefreshTick) {
@@ -387,7 +397,7 @@ fun LobbyScreen(
                 border = BorderStroke(1.dp, Color(0xFFFF8FA3))
             ) {
                 Text(
-                    text = "躺平发育 · 策略可定制版",
+                    text = if (ghostSelected) "猎梦模式 · 亲自扮演猛鬼" else "躺平发育 · 策略可定制版",
                     color = Color(0xFFFFE4E8),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -476,23 +486,25 @@ fun LobbyScreen(
                     painter = painterResource(activeHero.spriteRes),
                     contentDescription = activeHero.name,
                     modifier = Modifier
-                        .size(106.dp)
+                        .size(if (ghostSelected) 122.dp else 106.dp)
                         .offset(y = (-10).dp)
                 )
             }
 
             Surface(
-                color = Color(0xD8171326),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, activeHero.ringColor.copy(alpha = 0.75f))
+                color = if (ghostSelected) DormTokens.GhostSurface.copy(alpha = 0.9f) else Color(0xD8171326),
+                shape = RoundedCornerShape(DormTokens.RadiusLg),
+                border = BorderStroke(1.dp, activeHero.ringColor.copy(alpha = 0.85f))
             ) {
                 Text(
-                    text = if (showLockedGhostHint) "猎梦者操控模式将在二期开放" else activeHero.name,
-                    color = if (showLockedGhostHint) DormTokens.DangerCrimson else activeHero.ringColor,
+                    text = if (ghostSelected) "猎梦者 · 玩家操控" else activeHero.name,
+                    color = if (ghostSelected) DormTokens.GhostAccent else activeHero.ringColor,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    softWrap = false,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                 )
             }
 
@@ -500,39 +512,44 @@ fun LobbyScreen(
 
             // 角色选择栏
             Surface(
+                modifier = Modifier.widthIn(max = 312.dp).fillMaxWidth(),
                 color = Color(0xCC141022),
                 shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(1.dp, DormTokens.BorderAccent)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.selectableGroup().padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PLAYABLE_CHARACTERS.forEach { hero ->
-                        val isSelected = hero.index == selectedAvatar
+                        val isSelected = !ghostSelected && hero.index == selectedAvatar
                         LobbyAvatarChoiceSlot(
                             drawableRes = hero.spriteRes,
                             label = hero.shortName,
                             ringColor = hero.ringColor,
                             selected = isSelected,
+                            modifier = Modifier.weight(1f),
                             onClick = {
                                 soundSink.play(SoundEffect.UI_CLICK)
-                                showLockedGhostHint = false
+                                selectedRole = PlayerRole.SURVIVOR
                                 selectedAvatar = hero.index
                                 metaStore.selectedAvatarIndex = hero.index
+                                metaStore.selectedPlayerRole = selectedRole
                             }
                         )
                     }
                     LobbyAvatarChoiceSlot(
                         drawableRes = R.drawable.sprite_ghost,
-                        label = "猎梦(二期)",
-                        ringColor = DormTokens.DangerCrimson,
-                        selected = false,
-                        isLockedHint = true,
+                        label = GHOST_CHARACTER.shortName,
+                        ringColor = GHOST_CHARACTER.ringColor,
+                        selected = ghostSelected,
+                        modifier = Modifier.weight(1f),
+                        tag = "猎梦",
                         onClick = {
-                            soundSink.play(SoundEffect.UI_DENY)
-                            showLockedGhostHint = !showLockedGhostHint
+                            soundSink.play(SoundEffect.UI_CLICK)
+                            selectedRole = PlayerRole.GHOST
+                            metaStore.selectedPlayerRole = selectedRole
                         }
                     )
                 }
@@ -555,7 +572,8 @@ fun LobbyScreen(
                                 playerAvatarIndex = selectedAvatar,
                                 survivorStrategyId = survivorStratId,
                                 ghostStrategyId = ghostStratId,
-                                rulesPolicyId = rulesPolicyId
+                                rulesPolicyId = rulesPolicyId,
+                                playerRole = selectedRole
                             )
                         )
                     }
@@ -567,7 +585,8 @@ fun LobbyScreen(
                         .clip(RoundedCornerShape(16.dp))
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color(0xFFFF5C7A), Color(0xFFE61E4D), Color(0xFFB81139))
+                                if (ghostSelected) listOf(Color(0xFFB947F8), Color(0xFFD52476), Color(0xFF8F104D))
+                                else listOf(Color(0xFFFF5C7A), Color(0xFFE61E4D), Color(0xFFB81139))
                             )
                         ),
                     contentAlignment = Alignment.Center
@@ -581,7 +600,7 @@ fun LobbyScreen(
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "开 始 躺 平",
+                            text = if (ghostSelected) "开 始 狩 猎" else "开 始 躺 平",
                             style = TextStyle(
                                 color = Color.White,
                                 fontSize = 20.sp,
@@ -591,10 +610,13 @@ fun LobbyScreen(
                             )
                         )
                         Text(
-                            text = "经典 6 人局 · 16 间异形宿舍 · ${rulesPolicy.displayName}",
+                            text = if (ghostSelected) "猎梦模式 · 追杀 6 名 AI 舍友 · ${rulesPolicy.displayName}"
+                            else "经典 6 人局 · 16 间异形宿舍 · ${rulesPolicy.displayName}",
                             color = Color(0xFFFFD8DF),
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
+                            textAlign = TextAlign.Center,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 6.dp)
                         )
                     }
                 }
@@ -615,17 +637,23 @@ fun LobbyScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "当前：${survivorStrat.displayName} vs ${ghostStrat.displayName}",
+                        text = if (ghostSelected) "对抗：${survivorStrat.displayName} · ${rulesPolicy.displayName}"
+                        else "当前：${survivorStrat.displayName} vs ${ghostStrat.displayName}",
+                        modifier = Modifier.weight(1f),
                         color = DormTokens.TextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "配置策略 >",
+                        maxLines = 1,
+                        softWrap = false,
                         color = Color(0xFFDAB8FF),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
@@ -776,38 +804,60 @@ private fun LobbyAvatarChoiceSlot(
     label: String,
     ringColor: Color,
     selected: Boolean,
-    isLockedHint: Boolean = false,
+    modifier: Modifier = Modifier,
+    tag: String? = null,
     onClick: () -> Unit
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clickable(onClick = onClick)
+        modifier = modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
     ) {
-        Box(
-            modifier = Modifier
-                .size(54.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (selected) ringColor.copy(alpha = 0.24f) else Color(0xFF201A32))
-                .border(
-                    width = if (selected) 2.5.dp else 1.dp,
-                    color = if (selected) ringColor else ringColor.copy(alpha = 0.45f),
-                    shape = RoundedCornerShape(14.dp)
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(drawableRes),
-                contentDescription = label,
-                alpha = if (isLockedHint) 0.65f else 1f,
-                modifier = Modifier.size(44.dp)
-            )
+        Box {
+            val shape = RoundedCornerShape(DormTokens.RadiusMd)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clip(shape)
+                    .background(if (selected) ringColor.copy(alpha = 0.24f) else DormTokens.CardSurface)
+                    .border(
+                        width = if (selected) 2.5.dp else 1.dp,
+                        color = if (selected) ringColor else DormTokens.BorderAccent,
+                        shape = shape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(drawableRes),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(0.8f)
+                )
+            }
+            if (tag != null) {
+                Surface(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp),
+                    color = DormTokens.DangerCrimson,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, DormTokens.GoldYellow)
+                ) {
+                    Text(
+                        text = tag,
+                        color = DormTokens.TextPrimary,
+                        fontSize = 8.sp,
+                        lineHeight = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                    )
+                }
+            }
         }
         Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = label,
             color = if (selected) ringColor else DormTokens.TextSecondary,
-            fontSize = 10.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1
         )
     }
 }

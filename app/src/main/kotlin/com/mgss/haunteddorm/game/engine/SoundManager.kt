@@ -176,6 +176,16 @@ object TensionCalculator {
         val g = state.ghost
         if (g.state == GhostState.DEAD || g.state == GhostState.WAITING) return 0f
 
+        if (state.isGhostPlayerMode) {
+            val lowHealth = ((0.70f - g.hpRatio) / 0.70f).coerceIn(0f, 1f) * 0.62f
+            val controlled = if (g.stunTimer > 0f || g.rootTimer > 0f || g.state == GhostState.STUNNED) 0.26f else 0f
+            val fighting = if (g.state == GhostState.ATTACKING_DOOR || g.state == GhostState.ENTERING_ROOM) 0.22f else 0f
+            val rage = if (g.isRaging) 0.14f else 0f
+            val hit = if (g.hitFlashTimer > 0f) 0.12f else 0f
+            val dawn = (1f - (state.survivalLimitSeconds - state.elapsedSeconds) / 45f).coerceIn(0f, 1f) * 0.42f
+            return (lowHealth + controlled + fighting + rage + hit + dawn).coerceIn(0f, 1f)
+        }
+
         val focusSurvivor = state.player()
             ?: watchedSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
             ?: state.survivors.firstOrNull { it.isAlive }

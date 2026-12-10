@@ -139,7 +139,10 @@ data class GhostStateData(
     var hitFlashTimer: Float = 0f,
     var animPhase: Float = 0f,
     var totalDoorsBroken: Int = 0,
-    var totalKills: Int = 0
+    var totalKills: Int = 0,
+    var vx: Float = 0f,
+    var vy: Float = 0f,
+    var facingLeft: Boolean = false
 ) {
     val hpRatio: Float get() = if (maxHp > 0f) (hp / maxHp).coerceIn(0f, 1f) else 0f
     val xpRatio: Float get() = if (xpToNext > 0f) (xp / xpToNext).coerceIn(0f, 1f) else 0f
@@ -220,8 +223,12 @@ data class MatchConfig(
     val playerAvatarIndex: Int = 0,
     val survivorStrategyId: String = "classic",
     val ghostStrategyId: String = "classic_ghost",
-    val rulesPolicyId: String = "classic_rules"
-)
+    val rulesPolicyId: String = "classic_rules",
+    val playerRole: PlayerRole = if (isSpectatorMode) PlayerRole.SPECTATOR else PlayerRole.SURVIVOR
+) {
+    val effectivePlayerRole: PlayerRole get() = if (isSpectatorMode) PlayerRole.SPECTATOR else playerRole
+    val isGhostPlayerMode: Boolean get() = effectivePlayerRole == PlayerRole.GHOST
+}
 
 data class GameState(
     val mapWidth: Int,
@@ -247,8 +254,11 @@ data class GameState(
     val survivorStrategyId: String = "classic",
     val ghostStrategyId: String = "classic_ghost",
     val rulesPolicyId: String = "classic_rules",
-    var stateVersion: Long = 0L
+    var stateVersion: Long = 0L,
+    val playerRole: PlayerRole = if (isSpectatorMode) PlayerRole.SPECTATOR else PlayerRole.SURVIVOR
 ) {
+    val isGhostPlayerMode: Boolean get() = playerRole == PlayerRole.GHOST
+
     val roomByIdMap: Map<Int, RoomState> = rooms.associateBy { it.id }
     val roomGrid: IntArray = IntArray(mapWidth * mapHeight) { -1 }.also { grid ->
         for (room in rooms) {

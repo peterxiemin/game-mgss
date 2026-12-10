@@ -2,6 +2,7 @@ package com.mgss.haunteddorm.game.config
 
 import android.content.Context
 import com.mgss.haunteddorm.game.model.MetaBonuses
+import com.mgss.haunteddorm.game.model.PlayerRole
 
 enum class HoneyBadgerUpgradeType(
     val key: String,
@@ -55,6 +56,7 @@ class MetaProgressStore(private val store: KeyValueStore) {
         private const val KEY_COINS = "honey_badger_coins"
         private const val KEY_GAMES_PLAYED = "games_played"
         private const val KEY_GAMES_WON = "games_won"
+        private const val KEY_PLAYER_ROLE = "selected_player_role"
         private const val KEY_AVATAR = "selected_avatar"
         private const val KEY_SURVIVOR_STRAT = "survivor_strategy_id"
         private const val KEY_GHOST_STRAT = "ghost_strategy_id"
@@ -78,6 +80,20 @@ class MetaProgressStore(private val store: KeyValueStore) {
     var gamesWon: Int
         get() = store.getInt(KEY_GAMES_WON, 0)
         set(value) = store.putInt(KEY_GAMES_WON, value.coerceAtLeast(0))
+
+    var selectedPlayerRole: PlayerRole
+        get() {
+            val savedRole = try {
+                store.getString(KEY_PLAYER_ROLE, PlayerRole.SURVIVOR.name)
+            } catch (_: ClassCastException) {
+                PlayerRole.SURVIVOR.name
+            }
+            return if (savedRole == PlayerRole.GHOST.name) PlayerRole.GHOST else PlayerRole.SURVIVOR
+        }
+        set(value) = store.putString(
+            KEY_PLAYER_ROLE,
+            if (value == PlayerRole.GHOST) PlayerRole.GHOST.name else PlayerRole.SURVIVOR.name
+        )
 
     var selectedAvatarIndex: Int
         get() = store.getInt(KEY_AVATAR, 0).coerceIn(0, 2)
