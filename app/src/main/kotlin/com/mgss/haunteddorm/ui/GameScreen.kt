@@ -82,9 +82,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mgss.haunteddorm.R
 import com.mgss.haunteddorm.game.config.GameBalanceConfig
 import com.mgss.haunteddorm.game.config.MetaProgressStore
+import com.mgss.haunteddorm.game.engine.BgmTrack
 import com.mgss.haunteddorm.game.engine.GameEngine
 import com.mgss.haunteddorm.game.engine.GridPathfinder
+import com.mgss.haunteddorm.game.engine.SoundEffect
 import com.mgss.haunteddorm.game.engine.SoundSink
+import com.mgss.haunteddorm.game.engine.TensionCalculator
 import com.mgss.haunteddorm.game.engine.UpgradeAdvisor
 import com.mgss.haunteddorm.game.engine.UpgradeStatus
 import com.mgss.haunteddorm.game.model.BuildingCategory
@@ -132,7 +135,9 @@ fun GameScreen(
     var showPauseDialog by remember(matchKey) { mutableStateOf(false) }
     var showHelpDialog by remember(matchKey) { mutableStateOf(false) }
     var pausedBeforeHelp by remember(matchKey) { mutableStateOf(false) }
-    var isMuted by remember { mutableStateOf(soundSink.isMuted) }
+    var isMuted by remember {
+        mutableStateOf(soundSink.isMuted || (!soundSink.isBgmEnabled && !soundSink.isSfxEnabled))
+    }
     var rewardRecorded by remember(matchKey) { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val pressedKeys = remember(matchKey) { mutableSetOf<Key>() }
@@ -164,18 +169,27 @@ fun GameScreen(
 
     LaunchedEffect(matchKey) {
         focusRequester.requestFocus()
+        soundSink.setBgm(BgmTrack.BATTLE)
+        soundSink.setTension(0f)
     }
 
-    // 切后台自动暂停，防止状态推进失真
+    // 切后台自动暂停，防止状态推进失真并同步暂停音频
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, matchKey) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE &&
-                (state.phase == GamePhase.COUNTDOWN || state.phase == GamePhase.PLAYING)
-            ) {
-                state.isPaused = true
-                showPauseDialog = true
-                hudTick++
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    soundSink.onAppPause()
+                    if (state.phase == GamePhase.COUNTDOWN || state.phase == GamePhase.PLAYING) {
+                        state.isPaused = true
+                        showPauseDialog = true
+                        hudTick++
+                    }
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    soundSink.onAppResume()
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -221,6 +235,15 @@ fun GameScreen(
                         prevPhase = state.phase
                         prevSleeping = curSleeping
                         prevEmptyRoomId = curEmptyId
+
+                        val p = state.player()
+                        if (camera.isFollowingPlayer && p != null && p.isAlive && !p.isSleeping) {
+                            soundSink.updateListener(p.x, p.y)
+                        } else {
+                            soundSink.updateListener(camera.centerWorldX(), camera.centerWorldY())
+                        }
+                        soundSink.setTension(TensionCalculator.compute(state, watchedSurvivorId))
+
                         hudTick++
                     }
                     renderTick++
@@ -367,15 +390,19 @@ fun GameScreen(
                                 hypot(tap.x - bedCenter.x, tap.y - bedCenter.y) <= camera.tilePx * 0.52f
                             when {
                                 isDirectDoorHit -> {
+                                    soundSink.play(SoundEffect.UI_CLICK)
                                     inspector = ActiveInspector.UpgradeDoor(ownedRoom.id)
                                 }
                                 isBedHit -> {
+                                    soundSink.play(SoundEffect.UI_CLICK)
                                     inspector = ActiveInspector.UpgradeBed(ownedRoom.id)
                                 }
                                 isDoorTile -> {
+                                    soundSink.play(SoundEffect.UI_CLICK)
                                     inspector = ActiveInspector.UpgradeDoor(ownedRoom.id)
                                 }
                                 tilePos in ownedRoom.floorTiles -> {
+                                    soundSink.play(SoundEffect.UI_CLICK)
                                     val existing = ownedRoom.buildingAt(tilePos)
                                     inspector = if (existing != null) {
                                         ActiveInspector.UpgradeBuilding(ownedRoom.id, tilePos)
@@ -420,6 +447,7 @@ fun GameScreen(
                 watchedSurvivorId = watchedSurvivorId,
                 isMuted = isMuted,
                 onToggleSpeed = {
+                    soundSink.play(SoundEffect.UI_CLICK)
                     state.speedMultiplier = when (state.speedMultiplier) {
                         1 -> 2
                         2 -> 3
@@ -428,18 +456,30 @@ fun GameScreen(
                     hudTick++
                 },
                 onToggleMute = {
-                    isMuted = !isMuted
-                    soundSink.isMuted = isMuted
-                    metaStore.isMuted = isMuted
+                    val nextMuted = !isMuted
+                    isMuted = nextMuted
+                    soundSink.isMuted = nextMuted
+                    metaStore.isMuted = nextMuted
+                    if (!nextMuted) {
+                        if (!metaStore.isBgmEnabled && !metaStore.isSfxEnabled) {
+                            metaStore.isBgmEnabled = true
+                            metaStore.isSfxEnabled = true
+                            soundSink.isBgmEnabled = true
+                            soundSink.isSfxEnabled = true
+                        }
+                        soundSink.play(SoundEffect.UI_CLICK)
+                    }
                     hudTick++
                 },
                 onShowHelp = {
+                    soundSink.play(SoundEffect.UI_CLICK)
                     pausedBeforeHelp = state.isPaused
                     state.isPaused = true
                     showHelpDialog = true
                     hudTick++
                 },
                 onPause = {
+                    soundSink.play(SoundEffect.UI_CLICK)
                     state.isPaused = true
                     showPauseDialog = true
                     hudTick++
@@ -677,6 +717,8 @@ fun GameScreen(
                                 inspector = null
                                 selectedTile = null
                                 hudTick++
+                            } else {
+                                soundSink.play(SoundEffect.UI_DENY)
                             }
                         },
                         onDismiss = {
@@ -818,15 +860,24 @@ fun GameScreen(
         if (showPauseDialog && (state.phase == GamePhase.COUNTDOWN || state.phase == GamePhase.PLAYING)) {
             PauseModalDialog(
                 state = state,
+                metaStore = metaStore,
+                soundSink = soundSink,
+                onAudioChanged = {
+                    isMuted = metaStore.isMuted || (!metaStore.isBgmEnabled && !metaStore.isSfxEnabled)
+                    hudTick++
+                },
                 onResume = {
+                    soundSink.play(SoundEffect.UI_CLICK)
                     state.isPaused = false
                     showPauseDialog = false
                 },
                 onRestart = {
+                    soundSink.play(SoundEffect.UI_CLICK)
                     showPauseDialog = false
                     onPlayAgain()
                 },
                 onQuit = {
+                    soundSink.play(SoundEffect.UI_CLICK)
                     showPauseDialog = false
                     onBackToLobby()
                 }
@@ -1844,6 +1895,9 @@ private fun UpgradeBuildingDialog(
 @Composable
 private fun PauseModalDialog(
     state: GameState,
+    metaStore: MetaProgressStore,
+    soundSink: SoundSink,
+    onAudioChanged: () -> Unit,
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onQuit: () -> Unit
@@ -1860,7 +1914,13 @@ private fun PauseModalDialog(
                 Text("对局已暂停", color = DormTokens.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text("当前策略：$sStrat vs $gStrat", color = DormTokens.TextSecondary, fontSize = 12.sp)
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+                AudioSettingsSection(
+                    metaStore = metaStore,
+                    soundSink = soundSink,
+                    onAudioChanged = onAudioChanged
+                )
+                Spacer(modifier = Modifier.height(14.dp))
                 Button(
                     onClick = onResume,
                     modifier = Modifier.fillMaxWidth().height(46.dp),

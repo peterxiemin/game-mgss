@@ -131,6 +131,11 @@ class GameEngine(
             isDanger = false,
             duration = 3.5f
         )
+        val focus = state.player()
+        soundSink.updateListener(
+            focus?.x ?: (state.mapWidth * 0.5f),
+            focus?.y ?: (state.mapHeight * 0.5f)
+        )
         soundSink.play(SoundEffect.MATCH_START)
     }
 
@@ -275,7 +280,7 @@ class GameEngine(
         if (state.countdownRemaining <= 0f) {
             state.phase = GamePhase.PLAYING
             state.ghost.state = GhostState.PATROLLING
-            soundSink.play(SoundEffect.GHOST_ROAR)
+            soundSink.playAt(SoundEffect.GHOST_ROAR, state.ghost.x, state.ghost.y)
             addAlert("午夜降临！猎梦者猛鬼已从祭坛苏醒！", isDanger = true, duration = 4.5f)
         }
     }
@@ -577,6 +582,12 @@ class GameEngine(
             survivor.stepDustAccum += movedDist
             if (survivor.stepDustAccum >= 0.85f) {
                 survivor.stepDustAccum -= 0.85f
+                soundSink.playAt(
+                    SoundEffect.FOOTSTEP,
+                    survivor.x,
+                    survivor.y,
+                    intensity = if (survivor.isPlayer) 1.0f else 0.52f
+                )
                 if (state.effects.size < 48) {
                     val nx = dirX / movedDist
                     val ny = dirY / movedDist
@@ -748,6 +759,7 @@ class GameEngine(
             g.attackDurationOnCurrentDoor = 0f
             g.path.clear()
             g.state = GhostState.RETREATING
+            soundSink.playAt(SoundEffect.GHOST_RETREAT, g.x, g.y)
             addAlert("猛鬼残血撤退回祭坛回血！", isDanger = false, duration = 2.8f)
         }
 
@@ -894,7 +906,7 @@ class GameEngine(
     private fun performGhostDoorAttack(room: RoomState, owner: SurvivorState) {
         val g = state.ghost
         val door = room.door
-        soundSink.play(SoundEffect.DOOR_SCRATCH)
+        soundSink.playAt(SoundEffect.DOOR_SCRATCH, door.outsidePos.x + 0.5f, door.outsidePos.y + 0.5f)
 
         door.hitFlashTimer = 0.18f
         door.shakeTimer = 0.22f
@@ -919,7 +931,12 @@ class GameEngine(
                     )
                 )
                 spawnFloatingText(door.insidePos.x + 0.5f, door.insidePos.y + 0.1f, "+25% 圣水", 0xFF38BDF8L)
-                if (owner.isPlayer) soundSink.play(SoundEffect.REPAIR)
+                soundSink.playAt(
+                    SoundEffect.HOLY_HEAL,
+                    door.insidePos.x + 0.5f,
+                    door.insidePos.y + 0.5f,
+                    intensity = if (owner.isPlayer) 1.0f else 0.72f
+                )
             }
         }
 
@@ -942,8 +959,13 @@ class GameEngine(
                         maxLife = 0.6f
                     )
                 )
+                soundSink.playAt(
+                    SoundEffect.SHIELD_ACTIVATE,
+                    door.insidePos.x + 0.5f,
+                    door.insidePos.y + 0.5f,
+                    intensity = if (owner.isPlayer) 1.0f else 0.72f
+                )
                 if (owner.isPlayer) {
-                    soundSink.play(SoundEffect.REPAIR)
                     addAlert("能量罩激活！宿舍门获得 3 秒无敌护盾", isDanger = false, duration = 3f)
                 }
             }
@@ -980,9 +1002,7 @@ class GameEngine(
                     )
                 )
                 spawnFloatingText(g.x, g.y - 0.6f, "地雷引爆! 眩晕2s", 0xFFFF6D00L)
-                if (owner.isPlayer || state.isSpectatorMode) {
-                    soundSink.play(SoundEffect.TECH_ATTACK)
-                }
+                soundSink.playAt(SoundEffect.MINE_BLAST, g.x, g.y)
                 if (g.hp > 0f) {
                     g.stunTimer = max(g.stunTimer, 2.0f)
                     g.state = GhostState.STUNNED
@@ -1000,7 +1020,7 @@ class GameEngine(
             g.totalDoorsBroken += 1
             g.state = GhostState.ENTERING_ROOM
             g.path.clear()
-            soundSink.play(SoundEffect.DOOR_BREAK)
+            soundSink.playAt(SoundEffect.DOOR_BREAK, door.outsidePos.x + 0.5f, door.outsidePos.y + 0.5f)
             addAlert("${room.label} (${owner.name}) 宿舍门已被攻破！", isDanger = true, duration = 3.5f)
         }
     }
@@ -1029,7 +1049,7 @@ class GameEngine(
                 )
             )
             spawnFloatingText(g.x, g.y - 0.5f, "符咒打断! 眩晕3s", 0xFFFFD54FL)
-            soundSink.play(SoundEffect.TECH_ATTACK)
+            soundSink.playAt(SoundEffect.TALISMAN_CHARM, g.x, g.y)
             addAlert("符咒弹射器成功打断猛鬼【${skill.displayName}】并眩晕 3 秒！", isDanger = false, duration = 3.5f)
             return
         }
@@ -1038,13 +1058,13 @@ class GameEngine(
             GhostSkillType.RAGE -> {
                 g.rageTimer = GameBalanceConfig.GHOST_RAGE_DURATION
                 g.rageCooldown = GameBalanceConfig.GHOST_RAGE_COOLDOWN
-                soundSink.play(SoundEffect.GHOST_SKILL)
+                soundSink.playAt(SoundEffect.GHOST_RAGE, g.x, g.y)
                 spawnFloatingText(g.x, g.y - 0.5f, "狂暴!", 0xFFFF3B5CL)
                 addAlert("Lv.${g.level} 猛鬼开启【狂暴】，攻速与攻击大幅提升！", isDanger = true, duration = 3.2f)
             }
             GhostSkillType.SHOCK -> {
                 g.shockCooldown = GameBalanceConfig.GHOST_SHOCK_COOLDOWN
-                soundSink.play(SoundEffect.GHOST_SKILL)
+                soundSink.playAt(SoundEffect.GHOST_SHOCK, g.x, g.y)
                 state.effects.add(
                     VisualEffect(
                         id = nextId(),
@@ -1091,7 +1111,7 @@ class GameEngine(
             )
         )
         spawnFloatingText(state.ghost.x, state.ghost.y - 0.5f, "诱捕定身 2.5s!", 0xFF4ADE80L)
-        soundSink.play(SoundEffect.TECH_ATTACK)
+        soundSink.playAt(SoundEffect.TRAP_NET, state.ghost.x, state.ghost.y)
         addAlert("诱捕器命中逃跑猛鬼，定身 2.5 秒！", isDanger = false, duration = 2.8f)
     }
 
@@ -1122,7 +1142,7 @@ class GameEngine(
                     maxLife = 0.65f
                 )
             )
-            soundSink.play(SoundEffect.GHOST_ROAR)
+            soundSink.playAt(SoundEffect.GHOST_ROAR, g.x, g.y)
             addAlert("猛鬼升级至 Lv.${g.level}！", isDanger = true, duration = 3.5f)
         }
     }
@@ -1140,7 +1160,7 @@ class GameEngine(
         }
         val killXp = max(35f, GameBalanceConfig.ghostDef(state.ghost.level).xpToNext * 0.25f)
         grantGhostXp(rulesPolicy.computeGhostXpGain(killXp, state))
-        soundSink.play(SoundEffect.SURVIVOR_ELIMINATED)
+        soundSink.playAt(SoundEffect.SURVIVOR_ELIMINATED, survivor.x, survivor.y)
         addAlert("${survivor.name} 已被猛鬼淘汰！", isDanger = true, duration = 4.0f)
     }
 
@@ -1199,7 +1219,12 @@ class GameEngine(
                             )
                         )
                         spawnFloatingText(g.x, g.y - 0.8f, "断头台斩杀!", 0xFFFF3B5CL)
-                        if (owner.isPlayer) soundSink.play(SoundEffect.TECH_ATTACK)
+                        soundSink.playAt(
+                            SoundEffect.GUILLOTINE_SLASH,
+                            g.x,
+                            g.y,
+                            intensity = if (owner.isPlayer) 1.0f else 0.78f
+                        )
                         if (g.hp <= 0f) return
                     }
                 }
@@ -1227,7 +1252,12 @@ class GameEngine(
                                 isFrost = true
                             )
                         )
-                        if (owner.isPlayer) soundSink.play(SoundEffect.TURRET_FIRE)
+                        soundSink.playAt(
+                            SoundEffect.FROST_FIRE,
+                            cx,
+                            cy,
+                            intensity = if (owner.isPlayer) 1.0f else 0.65f
+                        )
                     }
                 }
 
@@ -1254,7 +1284,12 @@ class GameEngine(
                                 maxLife = 0.28f
                             )
                         )
-                        if (owner.isPlayer) soundSink.play(SoundEffect.TECH_ATTACK)
+                        soundSink.playAt(
+                            SoundEffect.TESLA_ARC,
+                            g.x,
+                            g.y,
+                            intensity = if (owner.isPlayer) 1.0f else 0.72f
+                        )
                         if (g.hp <= 0f) return
                     }
                 }
@@ -1298,7 +1333,12 @@ class GameEngine(
                                 sourceRoomId = room.id
                             )
                         )
-                        if (owner.isPlayer) soundSink.play(SoundEffect.TURRET_FIRE)
+                        soundSink.playAt(
+                            if (b.level >= 5) SoundEffect.TURRET_HEAVY_FIRE else SoundEffect.TURRET_FIRE,
+                            cx,
+                            cy,
+                            intensity = if (owner.isPlayer) 1.0f else 0.62f
+                        )
                     }
                 }
             }
@@ -1664,7 +1704,7 @@ class GameEngine(
         owner.repairSkillCooldown = GameBalanceConfig.EMERGENCY_REPAIR_COOLDOWN
         room.emergencyRepairRemaining = GameBalanceConfig.EMERGENCY_REPAIR_DURATION
         if (owner.isPlayer) {
-            soundSink.play(SoundEffect.REPAIR)
+            soundSink.playAt(SoundEffect.REPAIR, room.door.insidePos.x + 0.5f, room.door.insidePos.y + 0.5f)
             addAlert("已开启应急维修 (+50%HP)", isDanger = false, duration = 2.5f)
         }
         return true

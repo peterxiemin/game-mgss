@@ -96,6 +96,10 @@ class CameraController(
         return GridPos(gx, gy)
     }
 
+    fun centerWorldX(): Float = ((viewportW * 0.5f - offsetX) / tilePx).coerceIn(0f, mapWidth.toFloat())
+
+    fun centerWorldY(): Float = ((viewportH * 0.5f - offsetY) / tilePx).coerceIn(0f, mapHeight.toFloat())
+
     /**
      * 返回当前屏幕视口覆盖的世界网格区域 (left, top, width, height)，供小地图渲染白色视野框。
      */

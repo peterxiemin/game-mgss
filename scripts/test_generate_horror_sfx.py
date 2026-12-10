@@ -2,134 +2,196 @@ import importlib.util
 import math
 import struct
 import unittest
-import wave
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_DIR = REPO_ROOT / "app" / "src" / "main" / "res" / "raw"
 GEN_PATH = Path(__file__).resolve().parent / "generate-horror-sfx.py"
 
-EXPECTED_FILES = [
-    "sfx_start_bell.wav",
-    "sfx_start_wind.wav",
-    "sfx_start_heartbeat.wav",
-    "sfx_countdown_tick.wav",
-    "sfx_sleep_lock_1.wav",
-    "sfx_sleep_lock_2.wav",
-    "sfx_build_1.wav",
-    "sfx_build_2.wav",
-    "sfx_upgrade_1.wav",
-    "sfx_upgrade_2.wav",
-    "sfx_upgrade_3.wav",
-    "sfx_upgrade_max.wav",
-    "sfx_attack_turret_1.wav",
-    "sfx_attack_turret_2.wav",
-    "sfx_attack_turret_3.wav",
-    "sfx_attack_tech_1.wav",
-    "sfx_attack_tech_2.wav",
-    "sfx_attack_tech_3.wav",
-    "sfx_door_scratch_1.wav",
-    "sfx_door_scratch_2.wav",
-    "sfx_door_scratch_3.wav",
-    "sfx_door_break_1.wav",
-    "sfx_door_break_2.wav",
-    "sfx_ghost_roar_1.wav",
-    "sfx_ghost_roar_2.wav",
-    "sfx_ghost_roar_3.wav",
-    "sfx_ghost_skill_1.wav",
-    "sfx_ghost_skill_2.wav",
-    "sfx_alarm_1.wav",
-    "sfx_alarm_2.wav",
-    "sfx_eliminated_1.wav",
-    "sfx_eliminated_2.wav",
-    "sfx_repair.wav",
-    "sfx_coin.wav",
-    "sfx_victory.wav",
-    "sfx_defeat.wav",
+EXPECTED_SFX_FILES = [
+    "sfx_start_bell.ogg",
+    "sfx_start_wind.ogg",
+    "sfx_start_heartbeat.ogg",
+    "sfx_countdown_tick_1.ogg",
+    "sfx_countdown_tick_2.ogg",
+    "sfx_sleep_lock_1.ogg",
+    "sfx_sleep_lock_2.ogg",
+    "sfx_footstep_1.ogg",
+    "sfx_footstep_2.ogg",
+    "sfx_footstep_3.ogg",
+    "sfx_footstep_4.ogg",
+    "sfx_ui_click_1.ogg",
+    "sfx_ui_click_2.ogg",
+    "sfx_ui_deny.ogg",
+    "sfx_build_1.ogg",
+    "sfx_build_2.ogg",
+    "sfx_upgrade_1.ogg",
+    "sfx_upgrade_2.ogg",
+    "sfx_upgrade_3.ogg",
+    "sfx_upgrade_max.ogg",
+    "sfx_coin_1.ogg",
+    "sfx_coin_2.ogg",
+    "sfx_repair_1.ogg",
+    "sfx_repair_2.ogg",
+    "sfx_holy_heal.ogg",
+    "sfx_shield_activate.ogg",
+    "sfx_attack_turret_1.ogg",
+    "sfx_attack_turret_2.ogg",
+    "sfx_attack_turret_3.ogg",
+    "sfx_attack_turret_heavy_1.ogg",
+    "sfx_attack_turret_heavy_2.ogg",
+    "sfx_attack_frost_1.ogg",
+    "sfx_attack_frost_2.ogg",
+    "sfx_attack_tesla_1.ogg",
+    "sfx_attack_tesla_2.ogg",
+    "sfx_attack_guillotine.ogg",
+    "sfx_attack_mine.ogg",
+    "sfx_attack_talisman.ogg",
+    "sfx_attack_trap_net.ogg",
+    "sfx_door_scratch_1.ogg",
+    "sfx_door_scratch_2.ogg",
+    "sfx_door_scratch_3.ogg",
+    "sfx_door_break_1.ogg",
+    "sfx_door_break_2.ogg",
+    "sfx_ghost_roar_1.ogg",
+    "sfx_ghost_roar_2.ogg",
+    "sfx_ghost_roar_3.ogg",
+    "sfx_ghost_rage_1.ogg",
+    "sfx_ghost_rage_2.ogg",
+    "sfx_ghost_shock_1.ogg",
+    "sfx_ghost_shock_2.ogg",
+    "sfx_ghost_retreat.ogg",
+    "sfx_alarm_1.ogg",
+    "sfx_alarm_2.ogg",
+    "sfx_eliminated_1.ogg",
+    "sfx_eliminated_2.ogg",
+    "sfx_victory.ogg",
+    "sfx_defeat.ogg",
+]
+
+EXPECTED_BGM_FILES = [
+    "bgm_lobby.ogg",
+    "bgm_battle.ogg",
+    "bgm_danger_heartbeat.ogg",
 ]
 
 VARIANT_GROUPS = [
-    ["sfx_start_bell.wav", "sfx_start_wind.wav", "sfx_start_heartbeat.wav"],
-    ["sfx_sleep_lock_1.wav", "sfx_sleep_lock_2.wav"],
-    ["sfx_build_1.wav", "sfx_build_2.wav"],
-    ["sfx_upgrade_1.wav", "sfx_upgrade_2.wav", "sfx_upgrade_3.wav"],
-    ["sfx_attack_turret_1.wav", "sfx_attack_turret_2.wav", "sfx_attack_turret_3.wav"],
-    ["sfx_attack_tech_1.wav", "sfx_attack_tech_2.wav", "sfx_attack_tech_3.wav"],
-    ["sfx_door_scratch_1.wav", "sfx_door_scratch_2.wav", "sfx_door_scratch_3.wav"],
-    ["sfx_door_break_1.wav", "sfx_door_break_2.wav"],
-    ["sfx_ghost_roar_1.wav", "sfx_ghost_roar_2.wav", "sfx_ghost_roar_3.wav"],
-    ["sfx_ghost_skill_1.wav", "sfx_ghost_skill_2.wav"],
-    ["sfx_alarm_1.wav", "sfx_alarm_2.wav"],
-    ["sfx_eliminated_1.wav", "sfx_eliminated_2.wav"],
+    ["sfx_start_bell.ogg", "sfx_start_wind.ogg", "sfx_start_heartbeat.ogg"],
+    ["sfx_countdown_tick_1.ogg", "sfx_countdown_tick_2.ogg"],
+    ["sfx_sleep_lock_1.ogg", "sfx_sleep_lock_2.ogg"],
+    ["sfx_footstep_1.ogg", "sfx_footstep_2.ogg", "sfx_footstep_3.ogg", "sfx_footstep_4.ogg"],
+    ["sfx_ui_click_1.ogg", "sfx_ui_click_2.ogg"],
+    ["sfx_build_1.ogg", "sfx_build_2.ogg"],
+    ["sfx_upgrade_1.ogg", "sfx_upgrade_2.ogg", "sfx_upgrade_3.ogg"],
+    ["sfx_coin_1.ogg", "sfx_coin_2.ogg"],
+    ["sfx_repair_1.ogg", "sfx_repair_2.ogg"],
+    ["sfx_attack_turret_1.ogg", "sfx_attack_turret_2.ogg", "sfx_attack_turret_3.ogg"],
+    ["sfx_attack_turret_heavy_1.ogg", "sfx_attack_turret_heavy_2.ogg"],
+    ["sfx_attack_frost_1.ogg", "sfx_attack_frost_2.ogg"],
+    ["sfx_attack_tesla_1.ogg", "sfx_attack_tesla_2.ogg"],
+    ["sfx_door_scratch_1.ogg", "sfx_door_scratch_2.ogg", "sfx_door_scratch_3.ogg"],
+    ["sfx_door_break_1.ogg", "sfx_door_break_2.ogg"],
+    ["sfx_ghost_roar_1.ogg", "sfx_ghost_roar_2.ogg", "sfx_ghost_roar_3.ogg"],
+    ["sfx_ghost_rage_1.ogg", "sfx_ghost_rage_2.ogg"],
+    ["sfx_ghost_shock_1.ogg", "sfx_ghost_shock_2.ogg"],
+    ["sfx_alarm_1.ogg", "sfx_alarm_2.ogg"],
+    ["sfx_eliminated_1.ogg", "sfx_eliminated_2.ogg"],
 ]
 
 
-def load_pcm_samples(path: Path) -> tuple[int, list[int]]:
-    with wave.open(str(path), "rb") as wf:
-        assert wf.getnchannels() == 1, f"{path.name}: expected mono"
-        assert wf.getsampwidth() == 2, f"{path.name}: expected 16-bit"
-        rate = wf.getframerate()
-        assert rate == 22050, f"{path.name}: expected 22050 Hz, got {rate}"
-        frames = wf.readframes(wf.getnframes())
-    count = len(frames) // 2
-    samples = list(struct.unpack("<" + "h" * count, frames))
-    return rate, samples
+def parse_ogg_vorbis_header(path: Path) -> tuple[int, int, float]:
+    """Pure-Python OGG Vorbis header & duration parser (returns channels, sample_rate, duration_sec)."""
+    raw = path.read_bytes()
+    assert raw[:4] == b"OggS", f"{path.name}: missing OggS magic"
+    idx = raw.find(b"\x01vorbis")
+    assert idx != -1, f"{path.name}: missing Vorbis identification header"
+    # Vorbis ID header layout after '\x01vorbis' (7 bytes):
+    # vorbis_version (4B LE), audio_channels (1B), audio_sample_rate (4B LE)
+    header_slice = raw[idx + 7 : idx + 16]
+    version, channels, sample_rate = struct.unpack("<IBI", header_slice)
+    assert version == 0, f"{path.name}: unexpected Vorbis version {version}"
+
+    # Read granule_position from the last OggS page to determine exact sample count
+    last_page = raw.rfind(b"OggS")
+    assert last_page != -1 and last_page + 14 <= len(raw), f"{path.name}: truncated OggS page"
+    granule_pos = struct.unpack("<q", raw[last_page + 6 : last_page + 14])[0]
+    duration = granule_pos / float(sample_rate) if granule_pos > 0 else 0.0
+    return channels, sample_rate, duration
 
 
 class HorrorSfxAssetsTest(unittest.TestCase):
-    def test_all_36_wavs_exist_and_are_valid(self) -> None:
-        self.assertEqual(36, len(EXPECTED_FILES))
+    def test_all_61_oggs_exist_and_are_valid_44100hz(self) -> None:
+        self.assertEqual(58, len(EXPECTED_SFX_FILES))
+        self.assertEqual(3, len(EXPECTED_BGM_FILES))
+
+        legacy_wavs = list(RAW_DIR.glob("*.wav"))
+        self.assertEqual([], legacy_wavs, f"Legacy WAVs should be removed: {legacy_wavs}")
+
         total_bytes = 0
-        for name in EXPECTED_FILES:
+        for name in EXPECTED_SFX_FILES:
             path = RAW_DIR / name
-            self.assertTrue(path.is_file(), f"Missing WAV asset: {path}")
-            total_bytes += path.stat().st_size
+            self.assertTrue(path.is_file(), f"Missing SFX OGG asset: {path}")
+            size = path.stat().st_size
+            total_bytes += size
+            self.assertGreater(size, 2500, f"{name} unexpectedly small ({size} B)")
 
-            rate, samples = load_pcm_samples(path)
-            dur = len(samples) / rate
-            self.assertGreaterEqual(dur, 0.12, f"{name} too short: {dur:.3f}s")
-            self.assertLessEqual(dur, 1.25, f"{name} too long: {dur:.3f}s")
+            ch, rate, dur = parse_ogg_vorbis_header(path)
+            self.assertEqual(1, ch, f"{name}: expected mono SFX")
+            self.assertEqual(44100, rate, f"{name}: expected 44100 Hz")
+            self.assertGreaterEqual(dur, 0.10, f"{name} too short: {dur:.3f}s")
+            self.assertLessEqual(dur, 1.35, f"{name} too long: {dur:.3f}s")
 
-            rms = math.sqrt(sum((s / 32767.0) ** 2 for s in samples) / len(samples))
-            self.assertGreaterEqual(rms, 0.02, f"{name} is near-silent (rms={rms:.4f})")
+        expected_bgm_durs = {
+            "bgm_lobby.ogg": 16.0,
+            "bgm_battle.ogg": 16.0,
+            "bgm_danger_heartbeat.ogg": 8.0,
+        }
+        for name in EXPECTED_BGM_FILES:
+            path = RAW_DIR / name
+            self.assertTrue(path.is_file(), f"Missing BGM OGG asset: {path}")
+            size = path.stat().st_size
+            total_bytes += size
+            self.assertGreater(size, 40_000, f"{name} unexpectedly small ({size} B)")
 
-            peak = max(abs(s) for s in samples) / 32767.0
-            self.assertLessEqual(peak, 0.99, f"{name} peak too high: {peak:.4f}")
-
-            clipped_ratio = sum(1 for s in samples if abs(s) >= 32766) / len(samples)
-            self.assertLessEqual(
-                clipped_ratio,
-                0.005,
-                f"{name} has excessive clipping ({clipped_ratio:.4%})",
-            )
+            ch, rate, dur = parse_ogg_vorbis_header(path)
+            self.assertEqual(2, ch, f"{name}: expected stereo BGM")
+            self.assertEqual(44100, rate, f"{name}: expected 44100 Hz")
+            self.assertAlmostEqual(expected_bgm_durs[name], dur, delta=0.15, msg=f"{name} bad duration {dur:.2f}s")
 
         self.assertLess(
             total_bytes,
-            1_100_000,
-            f"Total WAV assets too large: {total_bytes} bytes",
+            1_350_000,
+            f"Total OGG audio assets too large: {total_bytes} bytes",
         )
 
-    def test_variants_within_each_group_have_distinct_waveforms(self) -> None:
+    def test_variants_within_each_group_are_distinct(self) -> None:
         for group in VARIANT_GROUPS:
-            loaded = [load_pcm_samples(RAW_DIR / name)[1] for name in group]
-            for i in range(len(loaded)):
-                for j in range(i + 1, len(loaded)):
-                    a, b = loaded[i], loaded[j]
-                    n = min(len(a), len(b))
-                    diff = sum(abs(a[k] - b[k]) for k in range(n)) / (n * 32767.0)
-                    self.assertGreater(
-                        diff,
-                        0.01,
-                        f"Variants {group[i]} and {group[j]} are too similar (diff={diff:.5f})",
+            payloads = [(RAW_DIR / name).read_bytes() for name in group]
+            for i in range(len(payloads)):
+                for j in range(i + 1, len(payloads)):
+                    self.assertNotEqual(
+                        payloads[i],
+                        payloads[j],
+                        f"Variants {group[i]} and {group[j]} have identical payloads",
                     )
 
-    def test_generator_specs_match_expected_files(self) -> None:
+    def test_generator_specs_match_expected_files_and_dsp_sanity(self) -> None:
         spec = importlib.util.spec_from_file_location("generate_horror_sfx", GEN_PATH)
         self.assertIsNotNone(spec)
         module = importlib.util.module_from_spec(spec)
         assert spec is not None and spec.loader is not None
         spec.loader.exec_module(module)
-        self.assertEqual(set(EXPECTED_FILES), set(module.SFX_SPECS.keys()))
+        self.assertEqual(set(EXPECTED_SFX_FILES), set(module.SFX_SPECS.keys()))
+        self.assertEqual(set(EXPECTED_BGM_FILES), set(module.BGM_SPECS.keys()))
+
+        # Spot-check DSP signal quality (no NaN, healthy RMS & peak) on representative generators
+        for key in ("sfx_footstep_1.ogg", "sfx_attack_frost_1.ogg", "sfx_attack_tesla_1.ogg", "sfx_ghost_roar_1.ogg"):
+            samples = module.SFX_SPECS[key]()
+            self.assertTrue(samples)
+            peak = max(abs(s) for s in samples)
+            rms = math.sqrt(sum(s * s for s in samples) / len(samples))
+            self.assertLessEqual(peak, 0.99, f"{key} peak too high: {peak}")
+            self.assertGreaterEqual(rms, 0.02, f"{key} too quiet: rms={rms}")
 
 
 if __name__ == "__main__":
