@@ -12,7 +12,7 @@
 
 ## 1.5 并行开发与多 Agent 隔离规范 (`git worktree`)
 
-- **严禁多个 Agent / 会话共享主目录同时切分支或暂存提交**：当主目录 `/home/xiemin/Downloads/game-mgss` 有其他会话的未提交改动，或需要并行开展多个任务时，禁止在主目录执行 `git checkout` / `git add -A` / `git pull --rebase`。
+- **严禁多个 Agent / 会话共享主目录同时切分支或暂存提交**：当主工作区目录（仓库根目录）有其他会话的未提交改动，或需要并行开展多个任务时，禁止在主目录执行 `git checkout` / `git add -A` / `git pull --rebase`。
 - **并行任务必须使用独立 `git worktree`**：
   ```bash
   git fetch origin main
@@ -53,11 +53,12 @@
    ```
 2. **本地开发与必须通过的验证**：
    ```bash
+   python3 scripts/security-check.py
    python3 -m unittest discover -s scripts -p 'test_*.py' -v
    ./gradlew testDebugUnitTest assembleDebug --no-daemon
    ```
-3. **提交变更（使用 Conventional Commits，严禁提交密钥）**：
-   - 检查 `git status`，确保 `keystore.properties`、`*.jks`、`local.properties`、`*.apk` 未被暂存。
+3. **提交变更（使用 Conventional Commits，严禁提交密钥与个人敏感信息）**：
+   - 检查 `git status`（及 `python3 scripts/security-check.py --staged`），确保 `keystore.properties`、`*.jks`、`local.properties`、`.env`、`*.apk` 以及个人本地路径、个人邮箱、Token/密钥未被暂存。
    - 推送分支并发起 PR：
      ```bash
      git push -u origin <branch>
@@ -90,5 +91,5 @@
 
 ## 4. 签名与安全约束
 
-- 正式签名密钥存放在仓库外部（`/home/xiemin/.config/game-mgss/release.jks`），与 GitHub Actions Secrets（`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`）保持一致。
+- 正式签名密钥存放在仓库外部的本地安全路径（通过 gitignored 的 `keystore.properties` 或环境变量 `MGSS_KEYSTORE_PATH` 指定，禁止将本机绝对路径或密钥写入仓库），与 GitHub Actions Secrets（`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`）保持一致。
 - **严禁更换或提交签名密钥**，否则已安装旧版的设备无法通过应用内更新直接覆盖安装。
