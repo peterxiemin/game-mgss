@@ -51,7 +51,9 @@ enum class SoundEffect {
     ALARM,
     SURVIVOR_ELIMINATED,
     VICTORY,
-    DEFEAT
+    DEFEAT,
+    GHOST_ATTACK,
+    GHOST_KILL_VOICE
 }
 
 enum class BgmTrack {
@@ -253,7 +255,7 @@ data class SoundSpec(
 
 /**
  * 完整 44.1kHz OGG 音频资源目录：
- * - 31 个独立语义事件，58 个单声道 SFX 变体
+ * - 33 个独立语义事件，63 个单声道 SFX 变体
  * - 3 条 44.1kHz 立体声无缝循环 BGM / 危机心跳音轨
  */
 object SoundCatalog {
@@ -450,6 +452,15 @@ object SoundCatalog {
             spatialFalloff = 1.0f,
             minSpatialGain = 0.16f
         ),
+        SoundEffect.GHOST_ATTACK to SoundSpec(
+            resIds = listOf(R.raw.sfx_ghost_attack_1, R.raw.sfx_ghost_attack_2, R.raw.sfx_ghost_attack_3),
+            volume = 0.88f,
+            minIntervalMs = 240L,
+            pitchJitter = 0.06f,
+            priority = 2,
+            spatialFalloff = 0.85f,
+            minSpatialGain = 0.22f
+        ),
         SoundEffect.DOOR_BREAK to SoundSpec(
             resIds = listOf(R.raw.sfx_door_break_1, R.raw.sfx_door_break_2),
             volume = 0.96f,
@@ -515,6 +526,16 @@ object SoundCatalog {
             priority = 3,
             spatialFalloff = 0.60f,
             minSpatialGain = 0.45f,
+            ducksBgm = true
+        ),
+        SoundEffect.GHOST_KILL_VOICE to SoundSpec(
+            resIds = listOf(R.raw.sfx_ghost_kill_voice_1, R.raw.sfx_ghost_kill_voice_2),
+            volume = 0.94f,
+            minIntervalMs = 320L,
+            pitchJitter = 0.03f,
+            priority = 3,
+            spatialFalloff = 0.70f,
+            minSpatialGain = 0.42f,
             ducksBgm = true
         ),
         SoundEffect.VICTORY to SoundSpec(

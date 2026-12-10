@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Deterministic procedural 44.1 kHz horror SFX & adaptive BGM generator for Haunted Dorm.
 
-Uses pure Python stdlib DSP + ffmpeg (libvorbis) to produce 61 OGG Vorbis assets in
+Uses pure Python stdlib DSP + ffmpeg (libvorbis) to produce 66 OGG Vorbis assets in
 app/src/main/res/raw/:
-  - 58 mono 44.1 kHz SFX variants covering 31 distinct game events
+  - 63 mono 44.1 kHz SFX variants covering 33 distinct game events
   - 3 stereo 44.1 kHz seamlessly looping BGM / adaptive tension tracks
 """
 
@@ -1020,7 +1020,7 @@ def gen_trap_net() -> list[float]:
 
 
 # ===========================================================================
-# 5. 猛鬼挠门、破门、咆哮、狂暴、震撼、撤退、警报、淘汰 (17 SFX)
+# 5. 猛鬼挠门、破门、挥爪、咆哮、狂暴、震撼、撤退、警报、淘汰 (22 SFX)
 # ===========================================================================
 
 def gen_door_scratch_1() -> list[float]:
@@ -1074,6 +1074,92 @@ def gen_door_scratch_3() -> list[float]:
     mix_into(out, snarl, 0.03)
     out = add_hallway_reverb(out, wet=0.22, decay=0.34)
     return finalize(out, target_peak=0.86, fade_in_ms=1.5, fade_out_ms=12.0)
+
+
+def _gen_ghost_attack(seed: int, duration: float, pitch: float, tear_start: float) -> list[float]:
+    rng = random.Random(seed)
+    n = int(SAMPLE_RATE * duration)
+    voice = [0.0] * n
+    phase = 0.0
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        pitch_hz = pitch * (1.17 - 0.52 * t / duration) + 9.0 * math.sin(TWO_PI * 23.0 * t)
+        phase += TWO_PI * pitch_hz / SAMPLE_RATE
+        growl = math.tanh(2.1 * (
+            math.sin(phase) + 0.48 * math.sin(phase * 2.0) + 0.36 * math.sin(phase * 0.5)
+        ))
+        envelope = min(1.0, t / 0.035) * math.exp(-max(0.0, t - 0.055) * 11.0)
+        voice[i] = envelope * (growl + rng.uniform(-0.28, 0.28))
+
+    throat = svf_sweep(voice, "bandpass", 560.0, 310.0, q=2.1)
+    mouth = svf_sweep(voice, "bandpass", 1250.0, 710.0, q=2.8)
+    rasp = biquad_filter(voice, "bandpass", 2430.0, q=2.4)
+    out = [0.23 * v + 0.75 * a + 0.50 * b + 0.28 * c for v, a, b, c in zip(voice, throat, mouth, rasp)]
+
+    # A short rise into the cut, with a second, narrower burst from the trailing claws.
+    air = make_noise(int(SAMPLE_RATE * 0.16), rng)
+    tear = svf_sweep(air, "bandpass", 5300.0, 1200.0, q=1.2)
+    for i in range(len(tear)):
+        t = i / SAMPLE_RATE
+        cut = min(1.0, t / 0.008) * math.exp(-max(0.0, t - 0.008) * 38.0)
+        trailing = 0.36 * math.exp(-((t - 0.033) / 0.007) ** 2)
+        tear[i] *= cut + trailing
+    mix_into(out, tear, offset_sec=tear_start, gain=1.6)
+    out = add_hallway_reverb(soft_clip(out, 1.5), wet=0.22, decay=0.38)
+    return finalize(out, target_peak=0.88, fade_out_ms=22.0)
+
+
+def gen_ghost_attack_1() -> list[float]:
+    return _gen_ghost_attack(811, 0.34, 105.0, 0.075)
+
+
+def gen_ghost_attack_2() -> list[float]:
+    return _gen_ghost_attack(812, 0.36, 86.0, 0.095)
+
+
+def gen_ghost_attack_3() -> list[float]:
+    return _gen_ghost_attack(813, 0.33, 124.0, 0.062)
+
+
+def _gen_ghost_kill_voice(seed: int, duration: float, pitch: float, cackle: bool) -> list[float]:
+    rng = random.Random(seed)
+    voice_duration = duration - 0.22
+    voice = [0.0] * int(SAMPLE_RATE * voice_duration)
+    phase = 0.0
+    for i in range(len(voice)):
+        t = i / SAMPLE_RATE
+        progress = t / voice_duration
+        if cackle:
+            pulse = 0.5 + 0.5 * math.sin(TWO_PI * (8.0 * t - 3.0 * t * t))
+            pitch_hz = pitch - 55.0 * progress + 50.0 * pulse
+            articulation = 0.12 + 0.88 * pulse ** 2
+        else:
+            pitch_hz = pitch + 215.0 * math.sin(math.pi * progress) - 130.0 * progress
+            articulation = 0.78 + 0.22 * math.sin(TWO_PI * 17.0 * t)
+        pitch_hz += 14.0 * math.sin(TWO_PI * 20.0 * t)
+        phase += TWO_PI * pitch_hz / SAMPLE_RATE
+        source = (
+            math.sin(phase) + 0.50 * math.sin(phase * 2.0) + 0.29 * math.sin(phase * 3.0)
+            + 0.37 * math.sin(phase * 0.51) + 0.25 * math.sin(phase * 1.062)
+        )
+        envelope = min(1.0, t / 0.032, (voice_duration - t) / 0.12)
+        voice[i] = envelope * articulation * (math.tanh(source * 1.65) + rng.uniform(-0.32, 0.32))
+
+    throat = svf_sweep(voice, "bandpass", 610.0, 340.0, q=2.4)
+    vowel = svf_sweep(voice, "bandpass", 940.0 if cackle else 1980.0, 720.0, q=2.8)
+    hiss = svf_sweep(voice, "bandpass", 3150.0, 1630.0, q=1.8)
+    out = [0.24 * v + 0.72 * a + 0.64 * b + 0.38 * c for v, a, b, c in zip(voice, throat, vowel, hiss)]
+    out.extend([0.0] * (int(SAMPLE_RATE * duration) - len(out)))
+    out = add_hallway_reverb(soft_clip(out, 1.8), wet=0.68, decay=0.76, damp=0.17)
+    return finalize(out, target_peak=0.90, fade_in_ms=5.0, fade_out_ms=42.0)
+
+
+def gen_ghost_kill_voice_1() -> list[float]:
+    return _gen_ghost_kill_voice(821, 0.76, 167.0, cackle=True)
+
+
+def gen_ghost_kill_voice_2() -> list[float]:
+    return _gen_ghost_kill_voice(822, 0.70, 328.0, cackle=False)
 
 
 def gen_door_break_1() -> list[float]:
@@ -1609,7 +1695,7 @@ def gen_bgm_danger_heartbeat() -> tuple[list[float], list[float]]:
 
 
 # ===========================================================================
-# Asset Registry (58 SFX + 3 BGM = 61 OGG files)
+# Asset Registry (63 SFX + 3 BGM = 66 OGG files)
 # ===========================================================================
 
 SFX_SPECS: dict[str, Callable[[], list[float]]] = {
@@ -1655,6 +1741,9 @@ SFX_SPECS: dict[str, Callable[[], list[float]]] = {
     "sfx_door_scratch_1.ogg": gen_door_scratch_1,
     "sfx_door_scratch_2.ogg": gen_door_scratch_2,
     "sfx_door_scratch_3.ogg": gen_door_scratch_3,
+    "sfx_ghost_attack_1.ogg": gen_ghost_attack_1,
+    "sfx_ghost_attack_2.ogg": gen_ghost_attack_2,
+    "sfx_ghost_attack_3.ogg": gen_ghost_attack_3,
     "sfx_door_break_1.ogg": gen_door_break_1,
     "sfx_door_break_2.ogg": gen_door_break_2,
     "sfx_ghost_roar_1.ogg": gen_ghost_roar_1,
@@ -1669,6 +1758,8 @@ SFX_SPECS: dict[str, Callable[[], list[float]]] = {
     "sfx_alarm_2.ogg": gen_alarm_2,
     "sfx_eliminated_1.ogg": gen_eliminated_1,
     "sfx_eliminated_2.ogg": gen_eliminated_2,
+    "sfx_ghost_kill_voice_1.ogg": gen_ghost_kill_voice_1,
+    "sfx_ghost_kill_voice_2.ogg": gen_ghost_kill_voice_2,
     "sfx_victory.ogg": gen_victory,
     "sfx_defeat.ogg": gen_defeat,
 }
@@ -1727,6 +1818,8 @@ def encode_wav_to_ogg(wav_bytes: bytes, out_path: Path, quality: float = 4.0) ->
             "libvorbis",
             "-q:a",
             str(quality),
+            "-fflags",
+            "+bitexact",
             str(out_path),
         ],
         input=wav_bytes,

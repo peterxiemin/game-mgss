@@ -16,12 +16,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.mgss.haunteddorm.R
 import com.mgss.haunteddorm.game.config.GameBalanceConfig
+import com.mgss.haunteddorm.game.engine.GhostAttackAnimator
 import com.mgss.haunteddorm.game.engine.UpgradeAdvisor
 import com.mgss.haunteddorm.game.model.BuildingInstance
 import com.mgss.haunteddorm.game.model.BuildingType
@@ -49,6 +51,7 @@ data class SurvivorSpriteFrames(
 
 data class DormSpriteAtlas(
     val ghost: ImageBitmap,
+    val ghostAttack: ImageBitmap,
     val survivors: List<ImageBitmap>,
     val survivorFrames: List<SurvivorSpriteFrames>,
     val bed: ImageBitmap,
@@ -64,6 +67,7 @@ data class DormSpriteAtlas(
 @Composable
 fun rememberDormSpriteAtlas(): DormSpriteAtlas {
     val ghost = ImageBitmap.imageResource(R.drawable.sprite_ghost)
+    val ghostAttack = ImageBitmap.imageResource(R.drawable.sprite_ghost_attack)
     val s0 = ImageBitmap.imageResource(R.drawable.sprite_survivor)
     val s1 = ImageBitmap.imageResource(R.drawable.sprite_survivor_2)
     val s2 = ImageBitmap.imageResource(R.drawable.sprite_survivor_3)
@@ -96,10 +100,11 @@ fun rememberDormSpriteAtlas(): DormSpriteAtlas {
     val empJammer = ImageBitmap.imageResource(R.drawable.sprite_tech_emp_jammer)
     val barbedMine = ImageBitmap.imageResource(R.drawable.sprite_tech_barbed_mine)
 
-    return remember(ghost, s0, s1, s2, bed, doorWood, doorIron, turret) {
+    return remember(ghost, ghostAttack, s0, s1, s2, bed, doorWood, doorIron, turret) {
         val survivorIdles = listOf(s0, s1, s2)
         DormSpriteAtlas(
             ghost = ghost,
+            ghostAttack = ghostAttack,
             survivors = survivorIdles,
             survivorFrames = listOf(
                 SurvivorSpriteFrames(idle = s0, stepLeft = s0L, stepRight = s0R),
@@ -158,6 +163,7 @@ private fun DrawScope.drawSpriteAt(
         val pivot = Offset(centerX, centerY - half + sizePx * pivotYFraction)
         val effScaleX = if (flipX) -scaleX else scaleX
         withTransform({
+            // Canvas concatenation applies the local tilt before the horizontal mirror.
             if (effScaleX != 1f || scaleY != 1f) scale(scaleX = effScaleX, scaleY = scaleY, pivot = pivot)
             if (angleDeg != 0f) rotate(degrees = angleDeg, pivot = pivot)
         }) {
@@ -384,6 +390,9 @@ fun DrawScope.renderDormWorld(
         val gx = ox + g.x * tile
         val gy = oy + g.y * tile
         val floatY = gy + sin(g.animPhase) * (tile * 0.06f)
+        val pose = GhostAttackAnimator.computePose(g)
+        val drawX = gx + pose.offsetXTiles * tile
+        val drawY = floatY + pose.offsetYTiles * tile
 
         if (g.isRaging || state.isGhostPlayerMode && g.state != GhostState.HEALING) {
             val glow = if (g.isRaging) Color(0x99FF1744) else DormTokens.DangerCrimson.copy(alpha = 0.46f)
@@ -408,7 +417,29 @@ fun DrawScope.renderDormWorld(
             )
         }
 
-        drawSpriteAt(atlas.ghost, gx, floatY, tile * 1.42f, flipX = state.isGhostPlayerMode && g.facingLeft)
+        if (pose.slashGlowAlpha > 0f) {
+            val center = Offset(drawX, drawY)
+            val radius = tile * 0.92f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Color(0xFFFF1744).copy(alpha = pose.slashGlowAlpha), Color.Transparent),
+                    center = center,
+                    radius = radius
+                ),
+                radius = radius,
+                center = center
+            )
+        }
+        drawSpriteAt(
+            if (pose.useAttackSprite) atlas.ghostAttack else atlas.ghost,
+            drawX,
+            drawY,
+            tile * 1.42f,
+            angleDeg = pose.forwardTiltDeg,
+            flipX = g.facingLeft,
+            scaleX = pose.scaleX,
+            scaleY = pose.scaleY
+        )
 
         if (g.frostSlowTimer > 0f) {
             drawCircle(Color(0xFF38BDF8).copy(alpha = 0.72f), tile * 0.76f, Offset(gx, floatY), style = Stroke(width = 4f))
@@ -472,6 +503,21 @@ fun DrawScope.renderDormWorld(
                 val r = ef.radius * tile * (0.45f + (1f - t) * 0.55f)
                 drawLine(eColor.copy(alpha = t * 0.95f), Offset(ex - r, ey - r), Offset(ex + r, ey + r), strokeWidth = 6f, cap = StrokeCap.Round)
                 drawLine(eColor.copy(alpha = t * 0.95f), Offset(ex + r, ey - r), Offset(ex - r, ey + r), strokeWidth = 6f, cap = StrokeCap.Round)
+            }
+            VisualEffectType.GHOST_CLAW_SLASH -> {
+                val span = ef.radius * tile
+                val direction = if (ef.targetX < ef.x) -1f else 1f
+                val tear = (0.30f + (1f - t) * 1.65f).coerceAtMost(1f)
+                val outer = eColor.copy(alpha = t * 0.95f)
+                val core = lerp(eColor, Color.White, 0.72f).copy(alpha = t * 0.9f)
+                for (i in -1..1) {
+                    val shift = i * span * 0.24f
+                    val start = Offset(ex + direction * (-span * 0.43f + shift * 0.35f), ey - span * 0.46f + shift)
+                    val end = start + Offset(direction * span * 0.86f, span * 0.92f) * tear
+                    val width = (span * if (i == 0) 0.10f else 0.07f).coerceAtLeast(2f)
+                    drawLine(outer, start, end, strokeWidth = width, cap = StrokeCap.Round)
+                    drawLine(core, start, end, strokeWidth = width * 0.42f, cap = StrokeCap.Round)
+                }
             }
             VisualEffectType.TRAP_NET -> {
                 val r = ef.radius * tile * 0.65f

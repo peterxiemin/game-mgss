@@ -51,6 +51,9 @@ EXPECTED_SFX_FILES = [
     "sfx_door_scratch_1.ogg",
     "sfx_door_scratch_2.ogg",
     "sfx_door_scratch_3.ogg",
+    "sfx_ghost_attack_1.ogg",
+    "sfx_ghost_attack_2.ogg",
+    "sfx_ghost_attack_3.ogg",
     "sfx_door_break_1.ogg",
     "sfx_door_break_2.ogg",
     "sfx_ghost_roar_1.ogg",
@@ -65,6 +68,8 @@ EXPECTED_SFX_FILES = [
     "sfx_alarm_2.ogg",
     "sfx_eliminated_1.ogg",
     "sfx_eliminated_2.ogg",
+    "sfx_ghost_kill_voice_1.ogg",
+    "sfx_ghost_kill_voice_2.ogg",
     "sfx_victory.ogg",
     "sfx_defeat.ogg",
 ]
@@ -90,12 +95,14 @@ VARIANT_GROUPS = [
     ["sfx_attack_frost_1.ogg", "sfx_attack_frost_2.ogg"],
     ["sfx_attack_tesla_1.ogg", "sfx_attack_tesla_2.ogg"],
     ["sfx_door_scratch_1.ogg", "sfx_door_scratch_2.ogg", "sfx_door_scratch_3.ogg"],
+    ["sfx_ghost_attack_1.ogg", "sfx_ghost_attack_2.ogg", "sfx_ghost_attack_3.ogg"],
     ["sfx_door_break_1.ogg", "sfx_door_break_2.ogg"],
     ["sfx_ghost_roar_1.ogg", "sfx_ghost_roar_2.ogg", "sfx_ghost_roar_3.ogg"],
     ["sfx_ghost_rage_1.ogg", "sfx_ghost_rage_2.ogg"],
     ["sfx_ghost_shock_1.ogg", "sfx_ghost_shock_2.ogg"],
     ["sfx_alarm_1.ogg", "sfx_alarm_2.ogg"],
     ["sfx_eliminated_1.ogg", "sfx_eliminated_2.ogg"],
+    ["sfx_ghost_kill_voice_1.ogg", "sfx_ghost_kill_voice_2.ogg"],
 ]
 
 
@@ -120,8 +127,8 @@ def parse_ogg_vorbis_header(path: Path) -> tuple[int, int, float]:
 
 
 class HorrorSfxAssetsTest(unittest.TestCase):
-    def test_all_61_oggs_exist_and_are_valid_44100hz(self) -> None:
-        self.assertEqual(58, len(EXPECTED_SFX_FILES))
+    def test_all_66_oggs_exist_and_are_valid_44100hz(self) -> None:
+        self.assertEqual(63, len(EXPECTED_SFX_FILES))
         self.assertEqual(3, len(EXPECTED_BGM_FILES))
 
         legacy_wavs = list(RAW_DIR.glob("*.wav"))
@@ -140,6 +147,10 @@ class HorrorSfxAssetsTest(unittest.TestCase):
             self.assertEqual(44100, rate, f"{name}: expected 44100 Hz")
             self.assertGreaterEqual(dur, 0.10, f"{name} too short: {dur:.3f}s")
             self.assertLessEqual(dur, 1.35, f"{name} too long: {dur:.3f}s")
+            if name.startswith("sfx_ghost_attack_"):
+                self.assertTrue(0.32 <= dur <= 0.38, f"{name}: bad attack duration {dur:.3f}s")
+            if name.startswith("sfx_ghost_kill_voice_"):
+                self.assertTrue(0.65 <= dur <= 0.80, f"{name}: bad kill voice duration {dur:.3f}s")
 
         expected_bgm_durs = {
             "bgm_lobby.ogg": 16.0,
@@ -192,6 +203,15 @@ class HorrorSfxAssetsTest(unittest.TestCase):
             rms = math.sqrt(sum(s * s for s in samples) / len(samples))
             self.assertLessEqual(peak, 0.99, f"{key} peak too high: {peak}")
             self.assertGreaterEqual(rms, 0.02, f"{key} too quiet: rms={rms}")
+
+        for key in EXPECTED_SFX_FILES:
+            if key.startswith(("sfx_ghost_attack_", "sfx_ghost_kill_voice_")):
+                with self.subTest(key=key):
+                    generate = module.SFX_SPECS[key]
+                    samples = generate()
+                    self.assertEqual(samples, generate())
+                    self.assertTrue(all(math.isfinite(sample) for sample in samples))
+                    self.assertGreaterEqual(math.sqrt(sum(s * s for s in samples) / len(samples)), 0.02)
 
 
 if __name__ == "__main__":
