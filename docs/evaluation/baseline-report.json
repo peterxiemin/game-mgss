@@ -1,0 +1,663 @@
+{
+  "meta": {
+    "baseline_id": "v1.1.0-baseline",
+    "timestamp": "2026-12-10T22:25:02+08:00",
+    "git_branch": "feat/evaluation-baseline-s-grade",
+    "git_commit": "c132a7d"
+  },
+  "scores": {
+    "overall_score": 98.41,
+    "overall_grade": "S",
+    "dimensions": {
+      "functionality": {
+        "label": "功能 (Functionality)",
+        "weight": 0.3,
+        "score": 100.0,
+        "counts": {
+          "PASS": 6,
+          "WARN": 0,
+          "FAIL": 0,
+          "SKIPPED": 0
+        }
+      },
+      "quality": {
+        "label": "质量 (Quality)",
+        "weight": 0.25,
+        "score": 100.0,
+        "counts": {
+          "PASS": 6,
+          "WARN": 0,
+          "FAIL": 0,
+          "SKIPPED": 0
+        }
+      },
+      "performance": {
+        "label": "性能 (Performance)",
+        "weight": 0.25,
+        "score": 93.64,
+        "counts": {
+          "PASS": 10,
+          "WARN": 0,
+          "FAIL": 1,
+          "SKIPPED": 0
+        }
+      },
+      "security": {
+        "label": "安全 (Security)",
+        "weight": 0.2,
+        "score": 100.0,
+        "counts": {
+          "PASS": 7,
+          "WARN": 0,
+          "FAIL": 0,
+          "SKIPPED": 0
+        }
+      }
+    }
+  },
+  "results": [
+    {
+      "metric_id": "unit_test_pass_rate",
+      "dimension": "functionality",
+      "name": "Android JVM 单元测试通过率",
+      "unit": "%",
+      "value": 100.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS >= 100.0%, WARN >= 95.0%",
+      "detail": "testDebugUnitTest 全部用例的通过百分比"
+    },
+    {
+      "metric_id": "script_test_pass_rate",
+      "dimension": "functionality",
+      "name": "工具脚本单元测试通过率",
+      "unit": "%",
+      "value": 100.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS >= 100.0%, WARN >= 95.0%",
+      "detail": "scripts/ 下 unittest 测试用例通过百分比"
+    },
+    {
+      "metric_id": "headless_sim_zero_error_rate",
+      "dimension": "functionality",
+      "name": "多策略无头推演零异常/零 NaN 率",
+      "unit": "%",
+      "value": 100,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS >= 100.0%, WARN >= 100.0%",
+      "detail": "跨策略组合批量无头模拟（28 局）零异常与零 NaN 比例"
+    },
+    {
+      "metric_id": "classic_win_rate_pct",
+      "dimension": "functionality",
+      "name": "经典策略人类 AI 胜率",
+      "unit": "%",
+      "value": 50,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS [25.0, 80.0]%, WARN [10.0, 95.0]%",
+      "detail": "classic + classic_ghost + classic_rules 组合下平衡性胜率区间"
+    },
+    {
+      "metric_id": "avg_match_duration_sec",
+      "dimension": "functionality",
+      "name": "无头对局平均时长",
+      "unit": "s",
+      "value": 254.8153,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS [60.0, 340.0]s, WARN [45.0, 360.0]s",
+      "detail": "classic_rules 组合下平均对局时长（防过早秒杀或异常超时）"
+    },
+    {
+      "metric_id": "strategy_differentiation_spread",
+      "dimension": "functionality",
+      "name": "可插拔策略差异分化度",
+      "unit": "%",
+      "value": 100,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS >= 5.0%, WARN >= 0.0001%",
+      "detail": "不同策略组合之间最大胜率差或归一化经济/时长差异幅度，验证策略插拔有效"
+    },
+    {
+      "metric_id": "lint_error_count",
+      "dimension": "quality",
+      "name": "Android Lint Error 数",
+      "unit": "个",
+      "value": 0.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 0.0个, WARN <= 0.0个",
+      "detail": "lintDebug 静态检查 Fatal/Error 数量"
+    },
+    {
+      "metric_id": "lint_warning_count",
+      "dimension": "quality",
+      "name": "Android Lint Warning 数",
+      "unit": "个",
+      "value": 7.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 10.0个, WARN <= 30.0个",
+      "detail": "lintDebug 静态检查 Warning 数量"
+    },
+    {
+      "metric_id": "core_engine_line_coverage_pct",
+      "dimension": "quality",
+      "name": "核心游戏层 (game/) 行覆盖率",
+      "unit": "%",
+      "value": 86.58,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS >= 70.0%, WARN >= 50.0%",
+      "detail": "com/mgss/haunteddorm/game 包 JaCoCo 行覆盖率"
+    },
+    {
+      "metric_id": "pure_layer_android_coupling",
+      "dimension": "quality",
+      "name": "纯逻辑层 Android UI 耦合数",
+      "unit": "处",
+      "value": 0.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 0.0处, WARN <= 0.0处",
+      "detail": "game/model, game/strategy, GameEngine, GridPathfinder, UpgradeAdvisor, GameBalanceConfig, DormMapTemplates 中 android./androidx. 导入次数"
+    },
+    {
+      "metric_id": "max_kotlin_file_lines",
+      "dimension": "quality",
+      "name": "单文件最大代码行数",
+      "unit": "行",
+      "value": 980.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 1000.0行, WARN <= 1800.0行",
+      "detail": "app/src/main/kotlin 下单个 Kotlin 文件最大行数（可维护性预警）"
+    },
+    {
+      "metric_id": "runtime_fatal_exceptions",
+      "dimension": "quality",
+      "name": "运行时致命异常数 (logcat)",
+      "unit": "次",
+      "value": 0.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 0.0次, WARN <= 0.0次",
+      "detail": "模拟器运行期间 AndroidRuntime:E FATAL EXCEPTION 次数"
+    },
+    {
+      "metric_id": "engine_step_avg_ms",
+      "dimension": "performance",
+      "name": "GameEngine.step 平均耗时",
+      "unit": "ms",
+      "value": 0.0073,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 0.5ms, WARN <= 1.5ms",
+      "detail": "满编战斗态单步 simulate(0.05s) 平均耗时"
+    },
+    {
+      "metric_id": "engine_step_p99_ms",
+      "dimension": "performance",
+      "name": "GameEngine.step P99 耗时",
+      "unit": "ms",
+      "value": 0.0277,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 2.0ms, WARN <= 5.0ms",
+      "detail": "满编战斗态单步 simulate(0.05s) P99 耗时"
+    },
+    {
+      "metric_id": "pathfinder_avg_ms",
+      "dimension": "performance",
+      "name": "GridPathfinder 全图寻路平均耗时",
+      "unit": "ms",
+      "value": 0.0413,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 0.3ms, WARN <= 1.0ms",
+      "detail": "16 间宿舍大地图单次 BFS 寻路平均耗时"
+    },
+    {
+      "metric_id": "pathfinder_p99_ms",
+      "dimension": "performance",
+      "name": "GridPathfinder 全图寻路 P99 耗时",
+      "unit": "ms",
+      "value": 0.1033,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 1.0ms, WARN <= 3.0ms",
+      "detail": "16 间宿舍大地图单次 BFS 寻路 P99 耗时"
+    },
+    {
+      "metric_id": "debug_apk_size_mb",
+      "dimension": "performance",
+      "name": "Debug APK 包体积",
+      "unit": "MB",
+      "value": 16.68,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 30.0MB, WARN <= 50.0MB",
+      "detail": "app-debug.apk 文件总大小"
+    },
+    {
+      "metric_id": "cold_start_ttid_ms",
+      "dimension": "performance",
+      "name": "冷启动首帧时间 (TTID)",
+      "unit": "ms",
+      "value": 1360.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 1500.0ms, WARN <= 2500.0ms",
+      "detail": "am start -W -S 连续 3 次测量 TotalTime 中位数"
+    },
+    {
+      "metric_id": "gfx_frame_p95_ms",
+      "dimension": "performance",
+      "name": "战斗态渲染帧耗时 P95",
+      "unit": "ms",
+      "value": 34.0,
+      "status": "FAIL",
+      "score": 30.0,
+      "threshold_summary": "PASS <= 16.67ms, WARN <= 33.33ms",
+      "detail": "战斗态 dumpsys gfxinfo 95th percentile 帧耗时"
+    },
+    {
+      "metric_id": "gfx_janky_pct",
+      "dimension": "performance",
+      "name": "战斗态掉帧率 (Janky Frames)",
+      "unit": "%",
+      "value": 0.59,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 5.0%, WARN <= 15.0%",
+      "detail": "战斗态 dumpsys gfxinfo Janky frames 百分比"
+    },
+    {
+      "metric_id": "gfx_frozen_frames",
+      "dimension": "performance",
+      "name": "战斗态冻结帧数 (>700ms)",
+      "unit": "帧",
+      "value": 0.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 0.0帧, WARN <= 2.0帧",
+      "detail": "framestats 中总帧耗时 > 700ms 的帧数量"
+    },
+    {
+      "metric_id": "mem_total_pss_mb",
+      "dimension": "performance",
+      "name": "战斗态内存 TOTAL PSS",
+      "unit": "MB",
+      "value": 131.78,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 250.0MB, WARN <= 400.0MB",
+      "detail": "dumpsys meminfo TOTAL PSS 占用"
+    },
+    {
+      "metric_id": "mem_graphics_mb",
+      "dimension": "performance",
+      "name": "战斗态 Graphics 显存/贴图占用",
+      "unit": "MB",
+      "value": 0.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 120.0MB, WARN <= 200.0MB",
+      "detail": "dumpsys meminfo Graphics (GL/Gfx) 占用"
+    },
+    {
+      "metric_id": "secret_leak_count",
+      "dimension": "security",
+      "name": "敏感密钥与凭证泄露数",
+      "unit": "处",
+      "value": 0.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 0.0处, WARN <= 0.0处",
+      "detail": "仓库受跟踪文件中意外提交的签名密钥、keystore/local.properties 或高危 Token/私钥数量"
+    },
+    {
+      "metric_id": "insecure_network_and_tls_issues",
+      "dimension": "security",
+      "name": "不安全网络传输与 TLS 风险数",
+      "unit": "处",
+      "value": 0.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 0.0处, WARN <= 0.0处",
+      "detail": "明文 HTTP、usesCleartextTraffic=true、绕过证书/主机名校验及下载重定向未强制 HTTPS 的风险数"
+    },
+    {
+      "metric_id": "apk_update_integrity_checks_pct",
+      "dimension": "security",
+      "name": "应用内更新 APK 完整性与来源校验率",
+      "unit": "%",
+      "value": 100.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS >= 100.0%, WARN >= 50.0%",
+      "detail": "AppUpdater 四项安全控制（HTTPS 重定向校验、SHA-256 哈希校验、路径穿越与最小 FileProvider 暴露、安装权限与重定向上限）达成率"
+    },
+    {
+      "metric_id": "manifest_security_hardening_issues",
+      "dimension": "security",
+      "name": "AndroidManifest 安全加固缺陷数",
+      "unit": "个",
+      "value": 0.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 0.0个, WARN <= 1.0个",
+      "detail": "allowBackup 备份约束、minSdk<28 明文禁用、非启动组件 exported 暴露与多余敏感权限声明缺陷数"
+    },
+    {
+      "metric_id": "release_hardening_score_pct",
+      "dimension": "security",
+      "name": "Release 构建加固达标率",
+      "unit": "%",
+      "value": 100.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS >= 100.0%, WARN >= 50.0%",
+      "detail": "Release 构建代码混淆裁剪 (isMinifyEnabled=true) 与外置签名密钥配置达成率"
+    },
+    {
+      "metric_id": "lint_security_issues",
+      "dimension": "security",
+      "name": "Android Lint Security 类问题数",
+      "unit": "个",
+      "value": 0.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 0.0个, WARN <= 1.0个",
+      "detail": "lintDebug 中 category=Security 或已知安全类别的告警/错误总数"
+    },
+    {
+      "metric_id": "unsafe_api_usage_count",
+      "dimension": "security",
+      "name": "高危 API 与弱加密模式使用数",
+      "unit": "处",
+      "value": 0.0,
+      "status": "PASS",
+      "score": 100.0,
+      "threshold_summary": "PASS <= 0.0处, WARN <= 1.0处",
+      "detail": "代码中高危文件权限、命令执行、WebView JS 注入、MD5/SHA-1/AES-ECB 弱加密或 Intent.parseUri 使用数"
+    }
+  ],
+  "details": {
+    "script_tests": {
+      "total": 21,
+      "passed": 21,
+      "pass_rate": 100.0,
+      "returncode": 0
+    },
+    "junit": {
+      "total": 55,
+      "executed": 55,
+      "passed": 55,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "pass_rate": 100.0
+    },
+    "perf": {
+      "engine_step_p99_ms": 0.0277,
+      "pathfinder_p50_ms": 0.0324,
+      "engine_step_samples": 4000,
+      "engine_step_avg_ms": 0.0073,
+      "engine_step_p95_ms": 0.0146,
+      "pathfinder_samples": 1000,
+      "pathfinder_avg_ms": 0.0413,
+      "pathfinder_p99_ms": 0.1033,
+      "engine_step_p50_ms": 0.0078,
+      "pathfinder_p95_ms": 0.0829
+    },
+    "balance": {
+      "zero_error_matches": 28,
+      "strategy_differentiation_spread": 100,
+      "headless_sim_zero_error_rate": 100,
+      "classic_win_rate_pct": 50,
+      "strategy_win_rate_spread_pct": 100,
+      "combos": [
+        {
+          "win_rate_pct": 50,
+          "avg_alive_survivors": 0.5,
+          "avg_max_gold_earned": 17589.5,
+          "ghost_strategy": "classic_ghost",
+          "survivor_strategy": "classic",
+          "avg_duration_sec": 331.5176,
+          "avg_ghost_max_level": 10.5,
+          "rules_policy": "classic_rules",
+          "error_count": 0,
+          "matches": 4
+        },
+        {
+          "win_rate_pct": 100,
+          "avg_alive_survivors": 5.5,
+          "avg_max_gold_earned": 143310.5,
+          "ghost_strategy": "classic_ghost",
+          "survivor_strategy": "greedy",
+          "avg_duration_sec": 303.187,
+          "avg_ghost_max_level": 8.25,
+          "rules_policy": "classic_rules",
+          "error_count": 0,
+          "matches": 4
+        },
+        {
+          "win_rate_pct": 0,
+          "avg_alive_survivors": 0,
+          "avg_max_gold_earned": 552,
+          "ghost_strategy": "classic_ghost",
+          "survivor_strategy": "fortress",
+          "avg_duration_sec": 178.3563,
+          "avg_ghost_max_level": 7,
+          "rules_policy": "classic_rules",
+          "error_count": 0,
+          "matches": 4
+        },
+        {
+          "win_rate_pct": 100,
+          "avg_alive_survivors": 6,
+          "avg_max_gold_earned": 9276,
+          "ghost_strategy": "weakest_hunter",
+          "survivor_strategy": "classic",
+          "avg_duration_sec": 293.3394,
+          "avg_ghost_max_level": 6,
+          "rules_policy": "classic_rules",
+          "error_count": 0,
+          "matches": 4
+        },
+        {
+          "win_rate_pct": 100,
+          "avg_alive_survivors": 6,
+          "avg_max_gold_earned": 19457.75,
+          "ghost_strategy": "weakest_hunter",
+          "survivor_strategy": "greedy",
+          "avg_duration_sec": 197.5324,
+          "avg_ghost_max_level": 4.25,
+          "rules_policy": "classic_rules",
+          "error_count": 0,
+          "matches": 4
+        },
+        {
+          "win_rate_pct": 0,
+          "avg_alive_survivors": 0,
+          "avg_max_gold_earned": 916,
+          "ghost_strategy": "weakest_hunter",
+          "survivor_strategy": "fortress",
+          "avg_duration_sec": 224.9591,
+          "avg_ghost_max_level": 8,
+          "rules_policy": "classic_rules",
+          "error_count": 0,
+          "matches": 4
+        },
+        {
+          "win_rate_pct": 100,
+          "avg_alive_survivors": 6,
+          "avg_max_gold_earned": 20476,
+          "ghost_strategy": "classic_ghost",
+          "survivor_strategy": "classic",
+          "avg_duration_sec": 180.0064,
+          "avg_ghost_max_level": 8,
+          "rules_policy": "turbo_rules",
+          "error_count": 0,
+          "matches": 4
+        }
+      ],
+      "strategy_gold_spread_pct": 99.6148,
+      "avg_match_duration_sec": 254.8153,
+      "total_matches": 28
+    },
+    "lint": {
+      "errors": 0,
+      "warnings": 7,
+      "security_issues": 0,
+      "top_issues": [
+        {
+          "id": "DiscouragedApi",
+          "severity": "Warning",
+          "count": 3,
+          "summary": "Using discouraged APIs"
+        },
+        {
+          "id": "IconXmlAndPng",
+          "severity": "Warning",
+          "count": 2,
+          "summary": "Icon is specified both as `.xml` file and as a bitmap"
+        },
+        {
+          "id": "LockedOrientationActivity",
+          "severity": "Warning",
+          "count": 1,
+          "summary": "Incompatible screenOrientation value"
+        },
+        {
+          "id": "IconLauncherShape",
+          "severity": "Warning",
+          "count": 1,
+          "summary": "The launcher icon shape should use a distinct silhouette"
+        }
+      ],
+      "security_issue_list": []
+    },
+    "coverage": {
+      "line_coverage_pct": 86.58,
+      "branch_coverage_pct": 72.3,
+      "line_covered": 3110,
+      "line_total": 3592,
+      "packages": {
+        "com/mgss/haunteddorm/game/config": {
+          "line_covered": 386,
+          "line_total": 423,
+          "line_coverage_pct": 91.25
+        },
+        "com/mgss/haunteddorm/game/model": {
+          "line_covered": 321,
+          "line_total": 325,
+          "line_coverage_pct": 98.77
+        },
+        "com/mgss/haunteddorm/game/strategy": {
+          "line_covered": 299,
+          "line_total": 314,
+          "line_coverage_pct": 95.22
+        },
+        "com/mgss/haunteddorm/game/engine": {
+          "line_covered": 2104,
+          "line_total": 2530,
+          "line_coverage_pct": 83.16
+        }
+      }
+    },
+    "architecture": {
+      "coupling_count": 0,
+      "coupling_hits": [],
+      "max_kotlin_file_lines": 980,
+      "largest_files": [
+        {
+          "file": "app/src/main/kotlin/com/mgss/haunteddorm/ui/DormRenderer.kt",
+          "lines": 980
+        },
+        {
+          "file": "app/src/main/kotlin/com/mgss/haunteddorm/ui/GameScreen.kt",
+          "lines": 963
+        },
+        {
+          "file": "app/src/main/kotlin/com/mgss/haunteddorm/ui/design/G1PreviewComponents.kt",
+          "lines": 937
+        },
+        {
+          "file": "app/src/main/kotlin/com/mgss/haunteddorm/game/engine/GameEngine.kt",
+          "lines": 935
+        },
+        {
+          "file": "app/src/main/kotlin/com/mgss/haunteddorm/ui/GameDialogs.kt",
+          "lines": 924
+        }
+      ]
+    },
+    "security": {
+      "secret_leak_count": 0,
+      "insecure_network_and_tls_issues": 0,
+      "apk_update_integrity_checks_pct": 100.0,
+      "apk_update_controls": {
+        "https_enforcement": true,
+        "sha256_integrity": true,
+        "path_and_fileprovider_guard": true,
+        "install_perm_and_redirect_cap": true
+      },
+      "manifest_security_hardening_issues": 0,
+      "release_hardening_score_pct": 100.0,
+      "release_controls": {
+        "minify_enabled": true,
+        "external_signing": true
+      },
+      "unsafe_api_usage_count": 0,
+      "findings": []
+    },
+    "apk": {
+      "size_mb": 16.68,
+      "size_bytes": 17491375,
+      "breakdown_mb": {
+        "dex": 11.38,
+        "drawable_nodpi": 3.51,
+        "raw_audio": 0.93,
+        "native_libs": 0.04,
+        "other": 0.56
+      }
+    },
+    "emulator": {
+      "available": true,
+      "device": "emulator-5554",
+      "avd_name": "medium_phone",
+      "entered_game_flow": true,
+      "verified_in_battle_screen": true,
+      "cold_start_samples_ms": [
+        1973,
+        1360,
+        1294
+      ],
+      "cold_start_ttid_ms": 1360.0,
+      "gfx": {
+        "total_frames": 854,
+        "framestats_samples": 119,
+        "janky_pct": 0.59,
+        "p50_ms": 25.0,
+        "p90_ms": 32.0,
+        "p95_ms": 34.0,
+        "p99_ms": 40.0,
+        "frozen_frames": 0
+      },
+      "mem": {
+        "total_pss_mb": 131.78,
+        "java_heap_mb": 16.45,
+        "native_heap_mb": 40.95,
+        "graphics_mb": 0.0,
+        "code_mb": 10.51
+      },
+      "runtime_fatal_exceptions": 0
+    }
+  }
+}

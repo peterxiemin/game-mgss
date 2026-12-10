@@ -10,7 +10,8 @@ data class ReleaseInfo(
     val htmlUrl: String,
     val apkDownloadUrl: String?,
     val apkFileName: String?,
-    val apkSizeBytes: Long
+    val apkSizeBytes: Long,
+    val sha256AssetUrl: String? = null
 )
 
 object ReleaseParser {
@@ -32,18 +33,23 @@ object ReleaseParser {
             var selectedName: String? = null
             var selectedSize = 0L
             var selectedPriority = -1
+            var sha256AssetUrl: String? = null
 
             val assets = root.optJSONArray("assets")
             if (assets != null) {
                 for (i in 0 until assets.length()) {
                     val asset = assets.optJSONObject(i) ?: continue
                     val name = asset.optString("name", "").trim()
-                    if (!name.endsWith(".apk", ignoreCase = true)) continue
-
                     val url = asset.optString("browser_download_url", "").trim()
                     if (url.isEmpty()) continue
 
                     val lower = name.lowercase()
+                    if (lower == "sha256sums.txt" || lower.endsWith(".sha256")) {
+                        sha256AssetUrl = url
+                        continue
+                    }
+                    if (!name.endsWith(".apk", ignoreCase = true)) continue
+
                     val priority = when {
                         lower.contains("haunted-dorm") && lower.contains("release") -> 3
                         lower.contains("release") || lower.contains("haunted-dorm") -> 2
@@ -67,7 +73,8 @@ object ReleaseParser {
                 htmlUrl = htmlUrl,
                 apkDownloadUrl = selectedUrl,
                 apkFileName = selectedName,
-                apkSizeBytes = selectedSize
+                apkSizeBytes = selectedSize,
+                sha256AssetUrl = sha256AssetUrl
             )
         } catch (_: Exception) {
             null

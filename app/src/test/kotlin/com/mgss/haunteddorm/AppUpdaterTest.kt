@@ -1,5 +1,6 @@
 package com.mgss.haunteddorm
 
+import com.mgss.haunteddorm.update.AppUpdater
 import com.mgss.haunteddorm.update.AppVersionComparator
 import com.mgss.haunteddorm.update.ReleaseParser
 import org.junit.Assert.assertEquals
@@ -8,6 +9,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class AppUpdaterTest {
 
@@ -70,6 +72,41 @@ class AppUpdaterTest {
             "https://github.com/peterxiemin/game-mgss/releases/download/v1.2.0/haunted-dorm-v1.2.0.apk",
             info.apkDownloadUrl
         )
+        assertEquals(
+            "https://github.com/peterxiemin/game-mgss/releases/download/v1.2.0/SHA256SUMS.txt",
+            info.sha256AssetUrl
+        )
+    }
+
+    @Test
+    fun updaterEnforcesHttpsAndVerifiesSha256() {
+        val httpsUrl = AppUpdater.requireHttpsUrl("https://github.com/peterxiemin/game-mgss/releases/latest")
+        assertEquals("https", httpsUrl.protocol)
+
+        val rejectedHttp = runCatching {
+            AppUpdater.requireHttpsUrl("http://example.com/update.apk")
+        }
+        assertTrue(rejectedHttp.isFailure)
+
+        val rejectedFile = runCatching {
+            AppUpdater.requireHttpsUrl("file:///sdcard/update.apk")
+        }
+        assertTrue(rejectedFile.isFailure)
+
+        val tmp = File.createTempFile("mgss-sha-test", ".bin")
+        try {
+            tmp.writeText("haunted-dorm-apk-bytes")
+            val digest = AppUpdater.computeSha256Hex(tmp)
+            assertEquals(64, digest.length)
+            val sums = """
+                $digest  haunted-dorm-v1.2.0.apk
+                0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  other-file.txt
+            """.trimIndent()
+            assertEquals(digest, AppUpdater.parseExpectedSha256(sums, "haunted-dorm-v1.2.0.apk"))
+            assertNull(AppUpdater.parseExpectedSha256("not a valid checksum line", "haunted-dorm-v1.2.0.apk"))
+        } finally {
+            tmp.delete()
+        }
     }
 
     @Test
