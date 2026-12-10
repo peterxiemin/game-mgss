@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -46,6 +48,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -53,8 +56,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -67,6 +72,9 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -94,12 +102,15 @@ import com.mgss.haunteddorm.game.model.BuildingCategory
 import com.mgss.haunteddorm.game.model.BuildingType
 import com.mgss.haunteddorm.game.model.GamePhase
 import com.mgss.haunteddorm.game.model.GameState
+import com.mgss.haunteddorm.game.model.GhostSkillType
+import com.mgss.haunteddorm.game.model.GhostState
 import com.mgss.haunteddorm.game.model.GridPos
 import com.mgss.haunteddorm.game.model.MatchConfig
 import com.mgss.haunteddorm.game.model.RoomState
 import com.mgss.haunteddorm.game.strategy.StrategyRegistry
 import com.mgss.haunteddorm.ui.design.DormTokens
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.hypot
 
 private sealed class ActiveInspector {
@@ -122,7 +133,11 @@ fun GameScreen(
     val engine = remember(matchKey) { GameEngine(config = config, metaBonuses = bonuses, soundSink = soundSink) }
     val state = engine.state
     val atlas = rememberDormSpriteAtlas()
-    val camera = remember(matchKey) { CameraController(state.mapWidth, state.mapHeight) }
+    val camera = remember(matchKey) {
+        CameraController(state.mapWidth, state.mapHeight).apply {
+            if (state.isGhostPlayerMode) isFollowingPlayer = false
+        }
+    }
 
     var renderTick by remember(matchKey) { mutableIntStateOf(0) }
     var hudTick by remember(matchKey) { mutableIntStateOf(0) }
@@ -142,6 +157,13 @@ fun GameScreen(
     val focusRequester = remember { FocusRequester() }
     val pressedKeys = remember(matchKey) { mutableSetOf<Key>() }
 
+    fun clearGhostMovement() {
+        if (state.isGhostPlayerMode) {
+            pressedKeys.clear()
+            engine.setJoystick(0f, 0f)
+        }
+    }
+
     BackHandler {
         when {
             showHelpDialog -> {
@@ -160,6 +182,7 @@ fun GameScreen(
                 hudTick++
             }
             else -> {
+                clearGhostMovement()
                 state.isPaused = true
                 showPauseDialog = true
                 hudTick++
@@ -181,6 +204,7 @@ fun GameScreen(
                 Lifecycle.Event.ON_PAUSE -> {
                     soundSink.onAppPause()
                     if (state.phase == GamePhase.COUNTDOWN || state.phase == GamePhase.PLAYING) {
+                        clearGhostMovement()
                         state.isPaused = true
                         showPauseDialog = true
                         hudTick++
@@ -210,6 +234,10 @@ fun GameScreen(
                     engine.step(dt)
                     animTime += dt
                     hudAccum += dt
+                    if (state.isGhostPlayerMode && prevPhase == GamePhase.COUNTDOWN && state.phase == GamePhase.PLAYING) {
+                        camera.isFollowingGhost = true
+                        camera.centerOnWorld(state.ghost.x, state.ghost.y)
+                    }
                     if (camera.isFollowingGhost && state.phase == GamePhase.PLAYING) {
                         camera.smoothFollowWorld(state.ghost.x, state.ghost.y, dt, responsiveness = 9.0f)
                     } else if (camera.isFollowingPlayer) {
@@ -218,9 +246,13 @@ fun GameScreen(
                             camera.smoothFollowWorld(player.x, player.y, dt, responsiveness = 10.5f)
                         }
                     }
+                    if (state.isGhostPlayerMode) {
+                        if (camera.isFollowingGhost) soundSink.updateListener(state.ghost.x, state.ghost.y)
+                        else soundSink.updateListener(camera.centerWorldX(), camera.centerWorldY())
+                    }
                     if (!rewardRecorded && (state.phase == GamePhase.VICTORY || state.phase == GamePhase.DEFEAT)) {
                         rewardRecorded = true
-                        if (!config.isSpectatorMode) {
+                        if (!state.isSpectatorMode) {
                             metaStore.recordMatchResult(
                                 won = state.phase == GamePhase.VICTORY,
                                 rewardCoins = state.rewardCoinsGranted
@@ -236,11 +268,13 @@ fun GameScreen(
                         prevSleeping = curSleeping
                         prevEmptyRoomId = curEmptyId
 
-                        val p = state.player()
-                        if (camera.isFollowingPlayer && p != null && p.isAlive && !p.isSleeping) {
-                            soundSink.updateListener(p.x, p.y)
-                        } else {
-                            soundSink.updateListener(camera.centerWorldX(), camera.centerWorldY())
+                        if (!state.isGhostPlayerMode) {
+                            val p = state.player()
+                            if (camera.isFollowingPlayer && p != null && p.isAlive && !p.isSleeping) {
+                                soundSink.updateListener(p.x, p.y)
+                            } else {
+                                soundSink.updateListener(camera.centerWorldX(), camera.centerWorldY())
+                            }
                         }
                         soundSink.setTension(TensionCalculator.compute(state, watchedSurvivorId))
 
@@ -294,7 +328,7 @@ fun GameScreen(
                         (if (Key.A in pressedKeys || Key.DirectionLeft in pressedKeys) 1f else 0f)
                     val dy = (if (Key.S in pressedKeys || Key.DirectionDown in pressedKeys) 1f else 0f) -
                         (if (Key.W in pressedKeys || Key.DirectionUp in pressedKeys) 1f else 0f)
-                    if (dx != 0f || dy != 0f) {
+                    if (!state.isGhostPlayerMode && (dx != 0f || dy != 0f)) {
                         camera.isFollowingGhost = false
                         camera.isFollowingPlayer = true
                     }
@@ -353,9 +387,27 @@ fun GameScreen(
                 }
                 .pointerInput(matchKey) {
                     detectTapGestures { tap ->
-                        val tilePos = camera.screenToTile(tap.x, tap.y) ?: return@detectTapGestures
+                        if (state.isGhostPlayerMode) {
+                            if (state.phase != GamePhase.PLAYING) return@detectTapGestures
+                            val doorRoom = state.rooms.asSequence()
+                                .filter { room -> state.survivors.any { it.id == room.ownerSurvivorId && it.isAlive } }
+                                .map { it to (tap - doorScreenCenter(it.door, camera)).getDistance() }
+                                .filter { (_, distance) -> distance <= camera.tilePx * 0.85f }
+                                .minByOrNull { (_, distance) -> distance }
+                                ?.first
+                            val room = doorRoom ?: camera.screenToTile(tap.x, tap.y)?.let {
+                                GridPathfinder.findRoomAt(state, it)
+                            }
+                            if (room != null) {
+                                val accepted = engine.commandGhostAttackRoom(room.id)
+                                soundSink.play(if (accepted) SoundEffect.UI_CLICK else SoundEffect.UI_DENY)
+                                hudTick++
+                            }
+                            return@detectTapGestures
+                        }
 
-                        if (config.isSpectatorMode) {
+                        val tilePos = camera.screenToTile(tap.x, tap.y) ?: return@detectTapGestures
+                        if (state.isSpectatorMode) {
                             val tappedRoom = GridPathfinder.findRoomAt(state, tilePos)
                             val ownerId = tappedRoom?.ownerSurvivorId
                             if (ownerId != null) {
@@ -472,6 +524,7 @@ fun GameScreen(
                     hudTick++
                 },
                 onShowHelp = {
+                    clearGhostMovement()
                     soundSink.play(SoundEffect.UI_CLICK)
                     pausedBeforeHelp = state.isPaused
                     state.isPaused = true
@@ -479,6 +532,7 @@ fun GameScreen(
                     hudTick++
                 },
                 onPause = {
+                    clearGhostMovement()
                     soundSink.play(SoundEffect.UI_CLICK)
                     state.isPaused = true
                     showPauseDialog = true
@@ -495,23 +549,26 @@ fun GameScreen(
             ) {
                 Box(modifier = Modifier.weight(1f)) {
                     val latestAlert = state.alerts.lastOrNull()
-                    if (latestAlert != null) {
+                    val huntHint = if (state.isGhostPlayerMode) ghostHuntHint(state) else null
+                    if (latestAlert != null || huntHint != null) {
+                        val danger = latestAlert?.isDanger ?: (state.ghost.state == GhostState.ATTACKING_DOOR ||
+                            state.ghost.stunTimer > 0f || state.ghost.rootTimer > 0f)
                         Surface(
-                            color = (if (latestAlert.isDanger) DormTokens.DangerCrimson else DormTokens.CardSurface).copy(alpha = 0.84f),
+                            color = (if (danger) DormTokens.DangerCrimson else DormTokens.CardSurface).copy(alpha = 0.84f),
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, if (latestAlert.isDanger) Color(0xFFFF8FA3) else DormTokens.BorderAccent.copy(alpha = 0.7f))
+                            border = BorderStroke(1.dp, if (danger) Color(0xFFFF8FA3) else DormTokens.BorderAccent.copy(alpha = 0.7f))
                         ) {
                             Text(
-                                text = latestAlert.message,
+                                text = latestAlert?.message ?: huntHint.orEmpty(),
                                 color = Color.White,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
+                                maxLines = if (state.isGhostPlayerMode) 2 else 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                             )
                         }
-                    } else if (player != null && player.isAlive && player.isSleeping && playerRoom != null && !config.isSpectatorMode) {
+                    } else if (player != null && player.isAlive && player.isSleeping && playerRoom != null && !state.isSpectatorMode) {
                         val upgradeHints = UpgradeAdvisor.summarizeRoomUpgradeable(
                             room = playerRoom,
                             coins = player.coins,
@@ -554,7 +611,24 @@ fun GameScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
-            if (player != null && player.isAlive && !player.isSleeping && !config.isSpectatorMode) {
+            if (state.isGhostPlayerMode && state.phase == GamePhase.PLAYING) {
+                Column(
+                    modifier = Modifier.align(Alignment.BottomStart),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    VirtualJoystick(
+                        ghostMode = true,
+                        onMove = { dx, dy -> engine.setJoystick(dx, dy) }
+                    )
+                    Text(
+                        text = "摇杆走位 / 点门自动进攻",
+                        color = DormTokens.TextSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = DormTokens.SpaceXs)
+                    )
+                }
+            } else if (player != null && player.isAlive && !player.isSleeping && !state.isSpectatorMode) {
                 VirtualJoystick(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -628,7 +702,26 @@ fun GameScreen(
                     }
                 }
 
-                if (player != null && player.isAlive && !player.isSleeping && !config.isSpectatorMode) {
+                if (state.isGhostPlayerMode) {
+                    GhostActionDock(
+                        tick = hudTick,
+                        state = state,
+                        isFollowing = camera.isFollowingGhost,
+                        onSkill = { skill ->
+                            engine.tryUsePlayerGhostSkill(skill)
+                            hudTick++
+                        },
+                        onRetreat = {
+                            if (!engine.commandGhostRetreat()) soundSink.play(SoundEffect.UI_DENY)
+                            hudTick++
+                        },
+                        onFollow = {
+                            soundSink.play(SoundEffect.UI_CLICK)
+                            camera.isFollowingGhost = !camera.isFollowingGhost
+                            if (camera.isFollowingGhost) camera.centerOnWorld(state.ghost.x, state.ghost.y)
+                        }
+                    )
+                } else if (player != null && player.isAlive && !player.isSleeping && !state.isSpectatorMode) {
                     val canSleep = emptyRoomUnderPlayer != null
                     DockIconTile(
                         iconRes = R.drawable.icon_action_sleep,
@@ -653,7 +746,7 @@ fun GameScreen(
                         }
                     )
                 } else {
-                    if (player != null && playerRoom != null && player.isAlive && !config.isSpectatorMode) {
+                    if (player != null && playerRoom != null && player.isAlive && !state.isSpectatorMode) {
                         val cd = player.repairSkillCooldown
                         val ready = cd <= 0f
                         DockIconTile(
@@ -848,6 +941,7 @@ fun GameScreen(
         // 5. 操作与图标说明弹窗（点击 HUD "?" 打开，自动暂停）
         if (showHelpDialog) {
             ControlsHelpDialog(
+                ghostMode = state.isGhostPlayerMode,
                 onDismiss = {
                     showHelpDialog = false
                     state.isPaused = pausedBeforeHelp
@@ -959,6 +1053,10 @@ private fun LiveGameHudBar(
 ) {
     @Suppress("UNUSED_VARIABLE")
     val frameSync = tick
+    if (state.isGhostPlayerMode) {
+        GhostHudBar(tick, state, isMuted, onToggleSpeed, onToggleMute, onShowHelp, onPause)
+        return
+    }
     val player = state.player()
     val displaySurvivor = player
         ?: state.survivors.firstOrNull { it.id == watchedSurvivorId }
@@ -1058,59 +1156,339 @@ private fun LiveGameHudBar(
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        modifier = Modifier.clickable(onClick = onToggleSpeed),
-                        color = DormTokens.GhostPurple.copy(alpha = 0.28f),
-                        shape = RoundedCornerShape(7.dp),
-                        border = BorderStroke(1.dp, DormTokens.GhostPurple.copy(alpha = 0.65f))
-                    ) {
-                        Text(
-                            text = "${state.speedMultiplier}x",
-                            color = Color(0xFFE5D1FF),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
-                    }
-                    Surface(
-                        modifier = Modifier.clickable(onClick = onToggleMute),
-                        color = DormTokens.CardElevated,
-                        shape = RoundedCornerShape(7.dp)
-                    ) {
-                        Text(
-                            text = if (isMuted) "🔇" else "🔊",
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
-                    }
-                    Surface(
-                        modifier = Modifier.clickable(onClick = onShowHelp),
-                        color = DormTokens.CardElevated,
-                        shape = RoundedCornerShape(7.dp)
-                    ) {
-                        Text(
-                            text = "?",
-                            color = DormTokens.EnergyCyan,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                    Surface(
-                        modifier = Modifier.clickable(onClick = onPause),
-                        color = DormTokens.CardElevated,
-                        shape = RoundedCornerShape(7.dp)
-                    ) {
-                        Text(
-                            text = "⏸",
-                            color = DormTokens.TextPrimary,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
-                    }
+                HudControls(state.speedMultiplier, isMuted, onToggleSpeed, onToggleMute, onShowHelp, onPause)
+            }
+        }
+    }
+}
+
+private fun ghostHuntHint(state: GameState): String? {
+    val ghost = state.ghost
+    val room = state.roomById(ghost.targetRoomId)
+    return when {
+        state.phase == GamePhase.COUNTDOWN -> "猛鬼尚未苏醒 · 拖动地图侦察宿舍"
+        ghost.stunTimer > 0f -> "被控中 · 眩晕 ${ceil(ghost.stunTimer).toInt()}s"
+        ghost.rootTimer > 0f -> "被控中 · 定身 ${ceil(ghost.rootTimer).toInt()}s"
+        ghost.state == GhostState.RETREATING -> "正在返回祭坛 · 可随时切换目标"
+        ghost.state == GhostState.HEALING -> "正在祭坛回血 · 点门或推摇杆出击"
+        room == null -> null
+        ghost.state == GhostState.ATTACKING_DOOR -> "🎯 正在破门 ${room.label} · 点击其他宿舍可切换目标"
+        ghost.state == GhostState.ENTERING_ROOM -> "🎯 正在闯入 ${room.label}"
+        else -> "🎯 正在前往 ${room.label} · 点击其他宿舍可切换目标"
+    }
+}
+
+@Composable
+private fun GhostHudBar(
+    tick: Int,
+    state: GameState,
+    isMuted: Boolean,
+    onToggleSpeed: () -> Unit,
+    onToggleMute: () -> Unit,
+    onShowHelp: () -> Unit,
+    onPause: () -> Unit
+) {
+    @Suppress("UNUSED_VARIABLE")
+    val frameSync = tick
+    val ghost = state.ghost
+    val waiting = state.phase == GamePhase.COUNTDOWN
+    val remaining = ceil((state.survivalLimitSeconds - state.elapsedSeconds).coerceAtLeast(0f)).toInt()
+    val timerText = if (waiting) "苏醒 ${ceil(state.countdownRemaining).toInt()}s"
+    else "天亮 %02d:%02d".format(remaining / 60, remaining % 60)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = DormTokens.CardSurface.copy(alpha = 0.95f),
+        shape = RoundedCornerShape(DormTokens.RadiusLg),
+        border = BorderStroke(1.dp, DormTokens.DangerCrimson.copy(alpha = 0.65f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.icon_action_ghost),
+                    contentDescription = null,
+                    modifier = Modifier.size(21.dp)
+                )
+                Surface(
+                    color = DormTokens.GhostSurface,
+                    shape = RoundedCornerShape(DormTokens.RadiusSm),
+                    border = BorderStroke(1.dp, DormTokens.DangerCrimson)
+                ) {
+                    Text(
+                        text = "Lv.${ghost.level} 猎梦",
+                        color = DormTokens.GhostAccent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    GhostHudMeter(ghost.hpRatio, DormTokens.DangerCrimson, DormTokens.GhostAccent)
+                    GhostHudMeter(ghost.xpRatio, DormTokens.GhostPurple, DormTokens.EnergyCyan)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        "♥ ${ghost.hp.toInt()}/${ghost.maxHp.toInt()}",
+                        color = Color(0xFFFFCED9),
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        softWrap = false
+                    )
+                    Text(
+                        "XP ${(ghost.xpRatio * 100).toInt()}%",
+                        color = Color(0xFFC6A1FF),
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        softWrap = false
+                    )
                 }
             }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "🎯 猎物 ${state.aliveSurvivorsCount()}/${state.survivors.size}",
+                    color = DormTokens.GhostAccent,
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(color = DormTokens.CardElevated, shape = RoundedCornerShape(DormTokens.RadiusSm)) {
+                    Text(
+                        text = "⏱ $timerText",
+                        color = if (waiting) DormTokens.WarningAmber else DormTokens.TextPrimary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp)
+                    )
+                }
+                HudControls(state.speedMultiplier, isMuted, onToggleSpeed, onToggleMute, onShowHelp, onPause)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GhostHudMeter(ratio: Float, startColor: Color, endColor: Color) {
+    Canvas(modifier = Modifier.fillMaxWidth().height(7.dp)) {
+        val radius = CornerRadius(size.height / 2f)
+        drawRoundRect(DormTokens.NightBg, cornerRadius = radius)
+        val filled = size.width * ratio
+        if (filled > 0f) {
+            drawRoundRect(
+                brush = Brush.horizontalGradient(listOf(startColor, endColor), endX = size.width),
+                size = Size(filled, size.height),
+                cornerRadius = radius
+            )
+        }
+        drawRoundRect(DormTokens.BorderSubtle, cornerRadius = radius, style = Stroke(width = 1.dp.toPx()))
+    }
+}
+
+@Composable
+private fun GhostActionDock(
+    tick: Int,
+    state: GameState,
+    isFollowing: Boolean,
+    onSkill: (GhostSkillType) -> Unit,
+    onRetreat: () -> Unit,
+    onFollow: () -> Unit
+) {
+    @Suppress("UNUSED_VARIABLE")
+    val frameSync = tick
+    val g = state.ghost
+    val canAct = state.phase == GamePhase.PLAYING && !state.isPaused &&
+        g.state != GhostState.WAITING && g.state != GhostState.DEAD
+    val stunned = g.state == GhostState.STUNNED || g.stunTimer > 0f
+
+    fun skillStatus(level: Int, cooldown: Float, active: Boolean = false): String = when {
+        g.level < level -> "Lv.${level}解锁"
+        !canAct -> "待入场"
+        stunned -> "被控中"
+        active -> "释放中"
+        cooldown > 0f -> "${ceil(cooldown).toInt()}s"
+        else -> "就绪"
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GhostActionTile(
+                label = "狂暴",
+                icon = "🔥",
+                status = skillStatus(GameBalanceConfig.GHOST_RAGE_UNLOCK_LEVEL, g.rageCooldown, g.isRaging),
+                accent = DormTokens.DangerCrimson,
+                enabled = canAct && !stunned && g.level >= GameBalanceConfig.GHOST_RAGE_UNLOCK_LEVEL && g.rageCooldown <= 0f,
+                highlighted = g.isRaging,
+                onClick = { onSkill(GhostSkillType.RAGE) }
+            )
+            GhostActionTile(
+                label = "震撼",
+                icon = "⚡",
+                status = skillStatus(GameBalanceConfig.GHOST_SHOCK_UNLOCK_LEVEL, g.shockCooldown),
+                accent = DormTokens.GhostPurple,
+                enabled = canAct && !stunned && g.level >= GameBalanceConfig.GHOST_SHOCK_UNLOCK_LEVEL && g.shockCooldown <= 0f,
+                onClick = { onSkill(GhostSkillType.SHOCK) }
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GhostActionTile(
+                label = "回祭坛",
+                icon = "🩸",
+                status = when {
+                    !canAct -> "待入场"
+                    stunned -> "被控中"
+                    g.rootTimer > 0f -> "定身中"
+                    g.state == GhostState.HEALING -> "回血中"
+                    g.state == GhostState.RETREATING -> "撤退中"
+                    else -> "撤退回血"
+                },
+                accent = DormTokens.SafeGreen,
+                enabled = canAct && !stunned,
+                onClick = onRetreat
+            )
+            GhostActionTile(
+                label = "锁定鬼",
+                icon = "",
+                iconRes = R.drawable.icon_action_ghost,
+                status = if (isFollowing) "跟随中" else "自由视角",
+                accent = DormTokens.DangerCrimson,
+                statusColor = if (isFollowing) DormTokens.GoldYellow else DormTokens.TextSecondary,
+                enabled = state.phase == GamePhase.COUNTDOWN || canAct,
+                highlighted = isFollowing,
+                onClick = onFollow
+            )
+        }
+    }
+}
+
+@Composable
+private fun GhostActionTile(
+    label: String,
+    icon: String,
+    status: String,
+    accent: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    @DrawableRes iconRes: Int? = null,
+    highlighted: Boolean = false,
+    statusColor: Color = accent
+) {
+    Surface(
+        modifier = Modifier
+            .width(62.dp)
+            .heightIn(min = 62.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        shape = RoundedCornerShape(DormTokens.RadiusMd),
+        color = if (enabled || highlighted) DormTokens.NightBg.copy(alpha = 0.95f) else DormTokens.CardElevated.copy(alpha = 0.92f),
+        border = BorderStroke(1.4.dp, if (enabled || highlighted) accent else DormTokens.BorderAccent.copy(alpha = 0.65f))
+    ) {
+        Column(
+            modifier = Modifier
+                .background(accent.copy(alpha = if (highlighted) 0.25f else if (enabled) 0.15f else 0f))
+                .padding(horizontal = 2.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)
+        ) {
+            if (iconRes == null) {
+                Text(icon, fontSize = 20.sp, lineHeight = 21.sp, color = accent.copy(alpha = if (enabled) 1f else 0.55f))
+            } else {
+                Image(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(21.dp))
+            }
+            Text(label, color = DormTokens.TextPrimary, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                status,
+                color = if (enabled || highlighted) statusColor else DormTokens.TextSecondary,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                fontWeight = FontWeight.Bold,
+                softWrap = false
+            )
+        }
+    }
+}
+
+private fun Modifier.hudAction(label: String, onClick: () -> Unit): Modifier =
+    semantics { contentDescription = label }.clickable(role = Role.Button, onClick = onClick)
+
+@Composable
+private fun HudControls(
+    speed: Int,
+    isMuted: Boolean,
+    onToggleSpeed: () -> Unit,
+    onToggleMute: () -> Unit,
+    onShowHelp: () -> Unit,
+    onPause: () -> Unit
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Surface(
+            modifier = Modifier.hudAction("切换倍速", onToggleSpeed),
+            color = DormTokens.GhostPurple.copy(alpha = 0.28f),
+            shape = RoundedCornerShape(7.dp),
+            border = BorderStroke(1.dp, DormTokens.GhostPurple.copy(alpha = 0.65f))
+        ) {
+            Text(
+                text = "${speed}x",
+                color = Color(0xFFE5D1FF),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+            )
+        }
+        Surface(
+            modifier = Modifier.hudAction(if (isMuted) "取消静音" else "静音", onToggleMute),
+            color = DormTokens.CardElevated,
+            shape = RoundedCornerShape(7.dp)
+        ) {
+            Text(
+                text = if (isMuted) "🔇" else "🔊",
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+            )
+        }
+        Surface(
+            modifier = Modifier.hudAction("帮助", onShowHelp),
+            color = DormTokens.CardElevated,
+            shape = RoundedCornerShape(7.dp)
+        ) {
+            Text(
+                text = "?",
+                color = DormTokens.EnergyCyan,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+        }
+        Surface(
+            modifier = Modifier.hudAction("暂停", onPause),
+            color = DormTokens.CardElevated,
+            shape = RoundedCornerShape(7.dp)
+        ) {
+            Text(
+                text = "⏸",
+                color = DormTokens.TextPrimary,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+            )
         }
     }
 }
@@ -1153,6 +1531,7 @@ private fun InteractiveMiniMap(
                 val owner = room.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
                 val color = when {
                     owner != null && !owner.isAlive -> Color(0xFF5A1D2B)
+                    state.isGhostPlayerMode && room.id == state.ghost.targetRoomId -> DormTokens.DangerCrimson
                     room.id == playerRoomId -> DormTokens.SafeGreen
                     owner != null -> DormTokens.EnergyCyan.copy(alpha = 0.72f)
                     else -> DormTokens.TextMuted.copy(alpha = 0.42f)
@@ -1195,32 +1574,40 @@ private fun InteractiveMiniMap(
 @Composable
 private fun VirtualJoystick(
     modifier: Modifier = Modifier,
+    ghostMode: Boolean = false,
     onMove: (Float, Float) -> Unit
 ) {
+    val move by rememberUpdatedState(onMove)
     var knobOffset by remember { mutableStateOf(Offset.Zero) }
     val arrowPaths = remember { Array(4) { Path() } }
     var cachedRadius by remember { mutableFloatStateOf(-1f) }
     Box(
         modifier = modifier
-            .size(124.dp)
+            .size(if (ghostMode) 112.dp else 124.dp)
+            .semantics { contentDescription = "方向摇杆" }
             .pointerInput(Unit) {
                 val centerPx = Offset(size.width / 2f, size.height / 2f)
                 val maxR = size.width / 2f * 0.68f
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val active = event.changes.firstOrNull { it.pressed }
-                        if (active != null) {
-                            active.consume()
-                            val raw = active.position - centerPx
-                            val len = hypot(raw.x, raw.y)
-                            knobOffset = if (len > maxR) Offset(raw.x / len * maxR, raw.y / len * maxR) else raw
-                            onMove(knobOffset.x / maxR, knobOffset.y / maxR)
-                        } else if (knobOffset != Offset.Zero) {
-                            knobOffset = Offset.Zero
-                            onMove(0f, 0f)
+                try {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val active = event.changes.firstOrNull { it.pressed }
+                            if (active != null) {
+                                active.consume()
+                                val raw = active.position - centerPx
+                                val len = hypot(raw.x, raw.y)
+                                knobOffset = if (len > maxR) Offset(raw.x / len * maxR, raw.y / len * maxR) else raw
+                                move(knobOffset.x / maxR, knobOffset.y / maxR)
+                            } else if (knobOffset != Offset.Zero) {
+                                knobOffset = Offset.Zero
+                                move(0f, 0f)
+                            }
                         }
                     }
+                } finally {
+                    knobOffset = Offset.Zero
+                    move(0f, 0f)
                 }
             },
         contentAlignment = Alignment.Center
@@ -1228,7 +1615,16 @@ private fun VirtualJoystick(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f
             drawCircle(color = Color(0x88161326), radius = r, center = center)
-            drawCircle(color = DormTokens.BorderAccent, radius = r, center = center, style = Stroke(width = 3f))
+            if (ghostMode) {
+                drawCircle(
+                    color = DormTokens.DangerCrimson.copy(alpha = 0.65f),
+                    radius = r - 1.dp.toPx(),
+                    center = center,
+                    style = Stroke(width = 2.dp.toPx())
+                )
+            } else {
+                drawCircle(DormTokens.BorderAccent, r, center, style = Stroke(width = 3f))
+            }
 
             if (cachedRadius != r) {
                 cachedRadius = r
@@ -1248,13 +1644,28 @@ private fun VirtualJoystick(
                 }
             }
             val arrowColor = DormTokens.TextSecondary.copy(alpha = 0.72f)
-            for (path in arrowPaths) drawPath(path, arrowColor)
-
-            drawCircle(
-                color = DormTokens.SafeGreen.copy(alpha = 0.92f),
-                radius = r * 0.34f,
-                center = center + knobOffset
-            )
+            val knobCenter = center + knobOffset
+            if (ghostMode) {
+                drawCircle(
+                    brush = Brush.radialGradient(listOf(DormTokens.DangerCrimson.copy(alpha = 0.56f), Color.Transparent), knobCenter, r * 0.56f),
+                    radius = r * 0.56f,
+                    center = knobCenter
+                )
+                drawCircle(
+                    brush = Brush.linearGradient(listOf(DormTokens.GhostGradientTop, DormTokens.GhostGradientBottom)),
+                    radius = r * 0.39f,
+                    center = knobCenter
+                )
+                drawCircle(
+                    color = Color(0xFFFFCED9),
+                    radius = r * 0.39f,
+                    center = knobCenter,
+                    style = Stroke(width = 2.dp.toPx())
+                )
+            } else {
+                for (path in arrowPaths) drawPath(path, arrowColor)
+                drawCircle(DormTokens.SafeGreen.copy(alpha = 0.92f), r * 0.34f, knobCenter)
+            }
         }
     }
 }
@@ -1500,7 +1911,7 @@ private fun BuildFacilitySheet(
 
 @Composable
 private fun BuildingIconBox(type: BuildingType, size: Dp = 36.dp) {
-    @DrawableRes val res = when (type) {
+    @DrawableRes val res: Int = when (type) {
         BuildingType.TURRET -> R.drawable.sprite_turret
         BuildingType.GAME_CONSOLE -> R.drawable.sprite_console
         BuildingType.REPAIR_STATION -> R.drawable.sprite_repair
@@ -1520,7 +1931,7 @@ private fun BuildingIconBox(type: BuildingType, size: Dp = 36.dp) {
         BuildingType.GOLD_MAGNET -> R.drawable.sprite_tech_gold_magnet
         BuildingType.EMP_JAMMER -> R.drawable.sprite_tech_emp_jammer
         BuildingType.BARBED_MINE -> R.drawable.sprite_tech_barbed_mine
-        else -> null
+        else -> 0
     }
     Box(
         modifier = Modifier
@@ -1529,7 +1940,7 @@ private fun BuildingIconBox(type: BuildingType, size: Dp = 36.dp) {
             .background(DormTokens.NightBg),
         contentAlignment = Alignment.Center
     ) {
-        if (res != null) {
+        if (res != 0) {
             Image(painter = painterResource(res), contentDescription = type.displayName, modifier = Modifier.size(size * 0.84f))
         } else {
             Text(
@@ -1542,16 +1953,31 @@ private fun BuildingIconBox(type: BuildingType, size: Dp = 36.dp) {
 }
 
 @Composable
-private fun ControlsHelpDialog(onDismiss: () -> Unit) {
+private fun ControlsHelpDialog(ghostMode: Boolean, onDismiss: () -> Unit) {
+    val accent = if (ghostMode) DormTokens.DangerCrimson else DormTokens.EnergyCyan
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             color = DormTokens.CardSurface,
             shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, DormTokens.EnergyCyan.copy(alpha = 0.7f))
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.7f))
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("操作与图标说明", color = DormTokens.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-                val tips = listOf(
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    if (ghostMode) "猎梦模式 · 操作说明" else "操作与图标说明",
+                    color = DormTokens.TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                val tips = if (ghostMode) listOf(
+                    "🎯 点门狩猎" to "点有猎物的宿舍或房门，自动寻路、破门并淘汰舍友。",
+                    "🕹 摇杆走位" to "摇杆、WASD 或方向键可接管移动，贴近房门松手即可攻门。",
+                    "🔥 主动技能" to "Lv.3 狂暴，Lv.5 震撼。符咒可打断技能并眩晕 3 秒。",
+                    "🩸 回祭坛" to "撤离战斗并回血，途中可点门或推摇杆再次出击。诱捕器可拦截撤退。",
+                    "🗺 锁定鬼" to "跟随猛鬼。拖图或点小地图切换为自由视角。"
+                ) else listOf(
                     "🕹 方向移动" to "倒计时阶段控制角色寻找空宿舍",
                     "🖐 拖动缩放" to "单指拖屏移动，＋/－或双指缩放",
                     "🗺 小地图" to "点击/拖动小地图瞬移视角",
@@ -1579,7 +2005,7 @@ private fun ControlsHelpDialog(onDismiss: () -> Unit) {
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth().height(44.dp),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = DormTokens.EnergyCyan, contentColor = Color(0xFF041C28))
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = DormTokens.NightBg)
                 ) {
                     Text("知道了", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                 }
@@ -1910,10 +2336,29 @@ private fun PauseModalDialog(
             shape = RoundedCornerShape(22.dp),
             border = BorderStroke(1.dp, DormTokens.BorderAccent)
         ) {
-            Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("对局已暂停", color = DormTokens.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    if (state.isGhostPlayerMode) "猎梦模式 · 已暂停" else "对局已暂停",
+                    color = DormTokens.TextPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
                 Spacer(modifier = Modifier.height(6.dp))
-                Text("当前策略：$sStrat vs $gStrat", color = DormTokens.TextSecondary, fontSize = 12.sp)
+                Text(
+                    if (state.isGhostPlayerMode) "对抗：$sStrat AI 舍友 · ${StrategyRegistry.getRulesPolicy(state.rulesPolicyId).displayName}"
+                    else "当前策略：$sStrat vs $gStrat",
+                    color = DormTokens.TextSecondary,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
+                )
+                if (state.isGhostPlayerMode) {
+                    Text(
+                        "点击宿舍狩猎 · 摇杆走位 · 回祭坛回血",
+                        color = DormTokens.GhostAccent,
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
                 Spacer(modifier = Modifier.height(14.dp))
                 AudioSettingsSection(
                     metaStore = metaStore,
@@ -1949,6 +2394,7 @@ private fun MatchResultModalDialog(
     onBackToLobby: () -> Unit
 ) {
     val won = state.phase == GamePhase.VICTORY
+    val ghostMode = state.isGhostPlayerMode
     val totalSec = state.elapsedSeconds.toInt()
     val timeFmt = "%02d:%02d".format(totalSec / 60, totalSec % 60)
     val playerDmg = (state.player()?.totalDamageDealt ?: state.survivors.sumOf { it.totalDamageDealt }).toInt()
@@ -1956,50 +2402,115 @@ private fun MatchResultModalDialog(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DormTokens.ModalBackdrop),
+            .background(if (ghostMode) Color(0xF20A0810) else DormTokens.ModalBackdrop)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 20.dp),
             color = DormTokens.CardSurface,
             shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.5.dp, if (won) DormTokens.GoldYellow.copy(alpha = 0.75f) else DormTokens.DangerCrimson.copy(alpha = 0.75f))
+            border = BorderStroke(1.2.dp, if (ghostMode || !won) DormTokens.DangerCrimson else DormTokens.GoldYellow.copy(alpha = 0.75f))
         ) {
-            Column(modifier = Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                val statusAccent = when {
+                    ghostMode -> DormTokens.GhostAccent
+                    won -> DormTokens.SafeGreen
+                    else -> DormTokens.DangerCrimson
+                }
                 Surface(
-                    color = (if (won) DormTokens.SafeGreen else DormTokens.DangerCrimson).copy(alpha = 0.16f),
-                    shape = RoundedCornerShape(20.dp)
+                    color = statusAccent.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(DormTokens.RadiusXl),
+                    border = if (ghostMode) BorderStroke(1.dp, DormTokens.DangerCrimson.copy(alpha = 0.75f)) else null
                 ) {
                     Text(
-                        text = if (won) "守夜成功" else "防线沦陷",
-                        color = if (won) DormTokens.SafeGreen else DormTokens.DangerCrimson,
+                        text = when {
+                            ghostMode -> if (won) "猎梦模式 · 狩猎通关" else "猎梦模式 · 狩猎终止"
+                            won -> "守夜成功"
+                            else -> "防线沦陷"
+                        },
+                        color = statusAccent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                if (ghostMode) {
+                    Box(
+                        modifier = Modifier
+                            .size(91.dp)
+                            .background(Brush.radialGradient(listOf(DormTokens.GhostSurface, Color.Transparent))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.sprite_ghost),
+                            contentDescription = "猎梦者",
+                            modifier = Modifier.size(72.dp)
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                val title = if (ghostMode) {
+                    if (won) "狩 猎 全 胜" else "狩 猎 失 败"
+                } else if (won) "大 获 全 胜" else "挑 战 失 败"
+                if (ghostMode) {
+                    Text(
+                        text = title,
+                        style = TextStyle(
+                            brush = Brush.verticalGradient(listOf(Color(0xFFFFBCCB), DormTokens.DangerCrimson)),
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.Black,
+                            textAlign = TextAlign.Center
+                        )
+                    )
+                } else {
+                    Text(
+                        text = title,
+                        color = if (won) DormTokens.GoldYellow else DormTokens.DangerCrimson,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 3.sp
+                    )
+                }
+                Spacer(modifier = Modifier.height(if (ghostMode) 8.dp else 4.dp))
                 Text(
-                    text = if (won) "大 获 全 胜" else "挑 战 失 败",
-                    color = if (won) DormTokens.GoldYellow else DormTokens.DangerCrimson,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 3.sp
+                    state.victoryReason,
+                    color = DormTokens.TextSecondary,
+                    fontSize = 12.5.sp,
+                    textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(state.victoryReason, color = DormTokens.TextSecondary, fontSize = 12.5.sp)
 
                 Spacer(modifier = Modifier.height(16.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ResultStatTile("存活时长", timeFmt, DormTokens.TextPrimary, Modifier.weight(1f))
-                        ResultStatTile("猛鬼最高", "Lv.${state.ghost.maxLevelReached}", DormTokens.DangerCrimson, Modifier.weight(1f))
+                        ResultStatTile(
+                            if (ghostMode) "狩猎耗时" else "存活时长", timeFmt,
+                            DormTokens.TextPrimary, Modifier.weight(1f), ghostMode
+                        )
+                        ResultStatTile(
+                            if (ghostMode) "最终等级" else "猛鬼最高",
+                            "Lv.${if (ghostMode) state.ghost.level else state.ghost.maxLevelReached}",
+                            if (ghostMode) DormTokens.GhostAccent else DormTokens.DangerCrimson,
+                            Modifier.weight(1f), ghostMode
+                        )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ResultStatTile("累计输出", "$playerDmg", DormTokens.EnergyCyan, Modifier.weight(1f))
-                        ResultStatTile("舍友存活", "${state.aliveSurvivorsCount()} / ${state.survivors.size}", DormTokens.SafeGreen, Modifier.weight(1f))
+                        ResultStatTile(
+                            if (ghostMode) "累计破门" else "累计输出",
+                            if (ghostMode) "${state.ghost.totalDoorsBroken} 扇" else "$playerDmg",
+                            DormTokens.EnergyCyan, Modifier.weight(1f), ghostMode
+                        )
+                        val count = if (ghostMode) state.ghost.totalKills else state.aliveSurvivorsCount()
+                        ResultStatTile(
+                            if (ghostMode) "淘汰舍友" else "舍友存活", "$count / ${state.survivors.size}",
+                            DormTokens.SafeGreen, Modifier.weight(1f), ghostMode
+                        )
                     }
                 }
 
@@ -2011,15 +2522,39 @@ private fun MatchResultModalDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (state.isSpectatorMode) {
                             Text("AI 观战模式不计入战绩与蜜獾币", color = DormTokens.TextSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
                         } else {
-                            Text("获得蜜獾币奖励", color = DormTokens.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                            Text("+${state.rewardCoinsGranted} 蜜獾币", color = DormTokens.GoldYellow, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                            if (ghostMode) {
+                                Image(
+                                    painter = painterResource(R.drawable.icon_honey_badger),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                            }
+                            Text(
+                                "获得蜜獾币奖励",
+                                color = DormTokens.TextPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                "+${state.rewardCoinsGranted} 蜜獾币",
+                                color = DormTokens.GoldYellow,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                softWrap = false
+                            )
                         }
                     }
                 }
@@ -2031,18 +2566,35 @@ private fun MatchResultModalDialog(
                         modifier = Modifier.weight(1f).height(46.dp),
                         shape = RoundedCornerShape(14.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp),
-                        border = BorderStroke(1.dp, DormTokens.BorderAccent)
+                        border = BorderStroke(1.dp, DormTokens.BorderAccent),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (ghostMode) DormTokens.CardElevated else Color.Transparent
+                        )
                     ) {
                         Text("返回大厅", color = DormTokens.TextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                     }
-                    Button(
-                        onClick = onPlayAgain,
-                        modifier = Modifier.weight(1f).height(46.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = DormTokens.SafeGreen, contentColor = Color(0xFF062511))
-                    ) {
-                        Text("再来一局", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                    if (ghostMode) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Brush.verticalGradient(listOf(DormTokens.GhostGradientTop, DormTokens.GhostGradientBottom)))
+                                .clickable(role = Role.Button, onClick = onPlayAgain),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("再来一局", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    } else {
+                        Button(
+                            onClick = onPlayAgain,
+                            modifier = Modifier.weight(1f).height(46.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = DormTokens.SafeGreen, contentColor = Color(0xFF062511))
+                        ) {
+                            Text("再来一局", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             }
@@ -2051,16 +2603,26 @@ private fun MatchResultModalDialog(
 }
 
 @Composable
-private fun ResultStatTile(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
+private fun ResultStatTile(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier,
+    ghostMode: Boolean = false
+) {
     Surface(
         modifier = modifier,
         color = DormTokens.CardElevated,
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, DormTokens.BorderSubtle)
     ) {
-        Column(modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier.padding(vertical = if (ghostMode) 12.dp else 8.dp, horizontal = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (ghostMode) 4.dp else 0.dp)
+        ) {
             Text(label, color = DormTokens.TextSecondary, fontSize = 11.sp)
-            Text(value, color = valueColor, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            Text(value, color = valueColor, fontSize = if (ghostMode) 20.sp else 16.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }

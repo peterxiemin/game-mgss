@@ -1,0 +1,183 @@
+{
+  "triage": {
+    "tier": "T3",
+    "reasons": [
+      "新增猎梦者（猛鬼）玩家操控模式契约与行为规则",
+      "涉及大厅入口、猛鬼专属 HUD、技能操作区与结算弹窗 UI 变更"
+    ],
+    "facts": {
+      "contract_change": true,
+      "unresolved_decision": true,
+      "new_app": false,
+      "cross_boundary": false,
+      "ui": true
+    }
+  },
+  "tier_hint": "T3",
+  "change_kind": "feature",
+  "summary": "猎梦者（猛鬼）玩家操控模式",
+  "source": {
+    "kind": "local_dir",
+    "provider": "local",
+    "id": "peterxiemin/game-mgss",
+    "title": "猎梦者（猛鬼）玩家操控模式"
+  },
+  "spec_path": "docs/ghost-mode-v2/spec.md",
+  "spec_approved_blob": "16756e7c87a66b14b215331d653faffd2945a1d3",
+  "candidate_snapshot": "c1659af4349d7f4a",
+  "scope_paths": [
+    "app/src/main/kotlin/com/mgss/haunteddorm/game/**",
+    "app/src/main/kotlin/com/mgss/haunteddorm/ui/**",
+    "app/src/test/kotlin/**",
+    "docs/ghost-mode-v2/**"
+  ],
+  "repos": [
+    {
+      "alias": "main",
+      "role": "write",
+      "commit": "7c10775779d8f781f7c708b612bdb52709ada49f"
+    }
+  ],
+  "checks": [
+    {
+      "id": "AC-1",
+      "required_levels": [
+        "L1",
+        "L2"
+      ],
+      "covered_levels": [
+        "L1",
+        "L2"
+      ],
+      "carrier": "in_process",
+      "stage": "pre_merge",
+      "status": "passed",
+      "trust": "trusted_runner",
+      "result": "角色模式装配、AI公平基线、MetaProgressStore 持久化回退及既有 24 项回归测试全绿（0 diff）",
+      "evidence": [
+        "app/src/test/kotlin/com/mgss/haunteddorm/GhostModeTest.kt",
+        "docs/ghost-mode-v2/verification.md"
+      ],
+      "evidence_commit": "7c10775779d8f781f7c708b612bdb52709ada49f"
+    },
+    {
+      "id": "AC-2",
+      "required_levels": [
+        "L1",
+        "L2"
+      ],
+      "covered_levels": [
+        "L1",
+        "L2"
+      ],
+      "carrier": "in_process",
+      "stage": "pre_merge",
+      "status": "passed",
+      "trust": "trusted_runner",
+      "result": "点门 BFS 寻路攻门破门淘汰、摇杆防穿墙连续移动与截杀、回祭坛回血与随时中断闭环全绿",
+      "evidence": [
+        "app/src/test/kotlin/com/mgss/haunteddorm/GhostModeTest.kt",
+        "docs/ghost-mode-v2/verification.md"
+      ],
+      "evidence_commit": "7c10775779d8f781f7c708b612bdb52709ada49f"
+    },
+    {
+      "id": "AC-3",
+      "required_levels": [
+        "L1",
+        "L2"
+      ],
+      "covered_levels": [
+        "L1",
+        "L2"
+      ],
+      "carrier": "in_process",
+      "stage": "pre_merge",
+      "status": "passed",
+      "trust": "trusted_runner",
+      "result": "Lv3 狂暴/Lv5 震撼门槛与冷却、符咒打断眩晕 3s、诱捕器定身 2.5s 及受控输入拦截全绿",
+      "evidence": [
+        "app/src/test/kotlin/com/mgss/haunteddorm/GhostModeTest.kt",
+        "docs/ghost-mode-v2/verification.md"
+      ],
+      "evidence_commit": "7c10775779d8f781f7c708b612bdb52709ada49f"
+    },
+    {
+      "id": "AC-4",
+      "required_levels": [
+        "L1",
+        "L2"
+      ],
+      "covered_levels": [
+        "L1",
+        "L2"
+      ],
+      "carrier": "in_process",
+      "stage": "pre_merge",
+      "status": "passed",
+      "trust": "trusted_runner",
+      "result": "全灭判胜/战死与天亮判负、蜜獾币奖励、240s 无头猛鬼对局零 NaN 及 TensionCalculator 猛鬼视角全绿",
+      "evidence": [
+        "app/src/test/kotlin/com/mgss/haunteddorm/GhostModeTest.kt",
+        "docs/ghost-mode-v2/verification.md"
+      ],
+      "evidence_commit": "7c10775779d8f781f7c708b612bdb52709ada49f"
+    },
+    {
+      "id": "AC-5",
+      "required_levels": [
+        "L3"
+      ],
+      "covered_levels": [
+        "L3"
+      ],
+      "carrier": "target_container",
+      "stage": "pre_merge",
+      "status": "passed",
+      "trust": "trusted_runner",
+      "result": "Android 模拟器 T3_Pixel_API36 实装启动，验证大厅解锁与持久化、实战动态 HUD 与点门/回祭坛交互、结算弹窗及零崩溃，留存 3 组基线/实测配对截图",
+      "evidence": [
+        "docs/ghost-mode-v2/verification.md",
+        "docs/ghost-mode-v2/actual/01_lobby_ghost_selected_actual.png",
+        "docs/ghost-mode-v2/actual/02_ghost_hud_hunt_actual.png",
+        "docs/ghost-mode-v2/actual/03_ghost_result_modal_actual.png"
+      ],
+      "evidence_commit": "7c10775779d8f781f7c708b612bdb52709ada49f",
+      "visual_pairs": [
+        {
+          "label": "大厅选中猎梦者态",
+          "viewport": "1080x2400 @ 480dpi",
+          "baseline_kind": "design",
+          "baseline": "docs/ghost-mode-v2/design/01_lobby_ghost_selected.png",
+          "actual": "docs/ghost-mode-v2/actual/01_lobby_ghost_selected_actual.png"
+        },
+        {
+          "label": "猎梦者实战 HUD 与点门攻门态",
+          "viewport": "1080x2400 @ 480dpi",
+          "baseline_kind": "design",
+          "baseline": "docs/ghost-mode-v2/design/02_ghost_hud_hunt.png",
+          "actual": "docs/ghost-mode-v2/actual/02_ghost_hud_hunt_actual.png"
+        },
+        {
+          "label": "猎梦者结算弹窗态",
+          "viewport": "1080x2400 @ 480dpi",
+          "baseline_kind": "design",
+          "baseline": "docs/ghost-mode-v2/design/03_ghost_result_modal.png",
+          "actual": "docs/ghost-mode-v2/actual/03_ghost_result_modal_actual.png"
+        }
+      ]
+    }
+  ],
+  "residual_risks": [
+    "模拟器端实测了败北结算弹窗渲染，全灭 6 名 AI 舍友的胜利结算路径由 JVM L2 单测覆盖（复用同一结算组件），待发版后在真机完整通关体验抽检。",
+    "物理真机音频立体声听感与折叠屏/刘海屏安全区需发布后真机抽检。"
+  ],
+  "independent_review": {
+    "status": "passed",
+    "rounds": 2,
+    "reviewer": "antigravity/gemini-4-neon-high",
+    "permission": "readonly",
+    "reviewed_snapshot": "c1659af4349d7f4a",
+    "reviewed_spec_blob": "16756e7c87a66b14b215331d653faffd2945a1d3"
+  }
+}

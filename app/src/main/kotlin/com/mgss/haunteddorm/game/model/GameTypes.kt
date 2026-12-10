@@ -90,6 +90,12 @@ enum class BuildingCategory {
     TECH
 }
 
+enum class PlayerRole {
+    SURVIVOR,
+    GHOST,
+    SPECTATOR
+}
+
 enum class GamePhase {
     COUNTDOWN,
     PLAYING,
