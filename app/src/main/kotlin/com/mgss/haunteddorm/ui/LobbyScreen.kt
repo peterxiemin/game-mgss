@@ -63,6 +63,7 @@ import com.mgss.haunteddorm.BuildConfig
 import com.mgss.haunteddorm.R
 import com.mgss.haunteddorm.game.config.HoneyBadgerUpgradeType
 import com.mgss.haunteddorm.game.config.MetaProgressStore
+import com.mgss.haunteddorm.game.engine.BgmTrack
 import com.mgss.haunteddorm.game.engine.NoOpSoundSink
 import com.mgss.haunteddorm.game.engine.SoundEffect
 import com.mgss.haunteddorm.game.engine.SoundSink
@@ -107,6 +108,10 @@ fun LobbyScreen(
     var showShopDialog by remember { mutableStateOf(false) }
     var showStrategyDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var showAudioDialog by remember { mutableStateOf(false) }
+    var audioBadgeMuted by remember {
+        mutableStateOf(metaStore.isMuted || (!metaStore.isBgmEnabled && !metaStore.isSfxEnabled))
+    }
     var showLockedGhostHint by remember { mutableStateOf(false) }
     var updateState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Idle) }
     var needInstallPermissionHint by remember { mutableStateOf(false) }
@@ -114,6 +119,8 @@ fun LobbyScreen(
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
+        soundSink.setBgm(BgmTrack.LOBBY)
+        soundSink.setTension(0f)
         if (updateState is UpdateCheckState.Idle) {
             val result = AppUpdater.checkForUpdate()
             if (result is UpdateCheckState.UpdateAvailable) {
@@ -207,7 +214,10 @@ fun LobbyScreen(
                 subTag = "强化",
                 rimColor = DormTokens.GoldYellow,
                 showRedDot = hasAffordableUpgrade,
-                onClick = { showShopDialog = true }
+                onClick = {
+                    soundSink.play(SoundEffect.UI_CLICK)
+                    showShopDialog = true
+                }
             )
             LobbySideActionBadge(
                 iconRes = R.drawable.icon_strategy,
@@ -215,7 +225,10 @@ fun LobbyScreen(
                 subTag = survivorStrat.displayName.take(2),
                 rimColor = DormTokens.EnergyCyan,
                 showRedDot = false,
-                onClick = { showStrategyDialog = true }
+                onClick = {
+                    soundSink.play(SoundEffect.UI_CLICK)
+                    showStrategyDialog = true
+                }
             )
             LobbySideActionBadge(
                 iconRes = R.drawable.sprite_ghost,
@@ -269,31 +282,61 @@ fun LobbyScreen(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }
-                Surface(
-                    modifier = Modifier.clickable { showShopDialog = true },
-                    color = Color(0xD81B1424),
-                    shape = RoundedCornerShape(22.dp),
-                    border = BorderStroke(1.5.dp, DormTokens.GoldYellow.copy(alpha = 0.8f))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clickable {
+                                soundSink.play(SoundEffect.UI_CLICK)
+                                showAudioDialog = true
+                            },
+                        color = Color(0xD8171326),
+                        shape = CircleShape,
+                        border = BorderStroke(
+                            1.3.dp,
+                            if (audioBadgeMuted) DormTokens.DangerCrimson.copy(alpha = 0.75f)
+                            else DormTokens.EnergyCyan.copy(alpha = 0.75f)
+                        )
                     ) {
-                        Image(
-                            painter = painterResource(R.drawable.icon_honey_badger),
-                            contentDescription = "蜜獾币",
-                            modifier = Modifier.size(26.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("蜜獾币 ", color = DormTokens.TextSecondary, fontSize = 11.sp, maxLines = 1, softWrap = false)
-                        Text(
-                            text = coins.toString(),
-                            color = DormTokens.GoldYellow,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Text(
+                                text = if (audioBadgeMuted) "🔇" else "🔊",
+                                fontSize = 15.sp
+                            )
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.clickable {
+                            soundSink.play(SoundEffect.UI_CLICK)
+                            showShopDialog = true
+                        },
+                        color = Color(0xD81B1424),
+                        shape = RoundedCornerShape(22.dp),
+                        border = BorderStroke(1.5.dp, DormTokens.GoldYellow.copy(alpha = 0.8f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.icon_honey_badger),
+                                contentDescription = "蜜獾币",
+                                modifier = Modifier.size(26.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("蜜獾币 ", color = DormTokens.TextSecondary, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                            Text(
+                                text = coins.toString(),
+                                color = DormTokens.GoldYellow,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
@@ -474,6 +517,7 @@ fun LobbyScreen(
                             ringColor = hero.ringColor,
                             selected = isSelected,
                             onClick = {
+                                soundSink.play(SoundEffect.UI_CLICK)
                                 showLockedGhostHint = false
                                 selectedAvatar = hero.index
                                 metaStore.selectedAvatarIndex = hero.index
@@ -486,7 +530,10 @@ fun LobbyScreen(
                         ringColor = DormTokens.DangerCrimson,
                         selected = false,
                         isLockedHint = true,
-                        onClick = { showLockedGhostHint = !showLockedGhostHint }
+                        onClick = {
+                            soundSink.play(SoundEffect.UI_DENY)
+                            showLockedGhostHint = !showLockedGhostHint
+                        }
                     )
                 }
             }
@@ -619,6 +666,17 @@ fun LobbyScreen(
                 metaStore.selectedRulesPolicyId = it
             },
             onDismiss = { showStrategyDialog = false }
+        )
+    }
+
+    if (showAudioDialog) {
+        AudioSettingsDialog(
+            metaStore = metaStore,
+            soundSink = soundSink,
+            onAudioChanged = {
+                audioBadgeMuted = metaStore.isMuted || (!metaStore.isBgmEnabled && !metaStore.isSfxEnabled)
+            },
+            onDismiss = { showAudioDialog = false }
         )
     }
 

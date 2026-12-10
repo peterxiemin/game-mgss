@@ -60,6 +60,10 @@ class MetaProgressStore(private val store: KeyValueStore) {
         private const val KEY_GHOST_STRAT = "ghost_strategy_id"
         private const val KEY_RULES_POLICY = "rules_policy_id"
         private const val KEY_MUTED = "sound_muted"
+        private const val KEY_BGM_ENABLED = "sound_bgm_enabled"
+        private const val KEY_SFX_ENABLED = "sound_sfx_enabled"
+        private const val KEY_BGM_VOLUME = "sound_bgm_volume"
+        private const val KEY_SFX_VOLUME = "sound_sfx_volume"
         private const val DEFAULT_STARTER_COINS = 120
     }
 
@@ -94,6 +98,22 @@ class MetaProgressStore(private val store: KeyValueStore) {
     var isMuted: Boolean
         get() = store.getInt(KEY_MUTED, 0) == 1
         set(value) = store.putInt(KEY_MUTED, if (value) 1 else 0)
+
+    var isBgmEnabled: Boolean
+        get() = store.getInt(KEY_BGM_ENABLED, 1) == 1
+        set(value) = store.putInt(KEY_BGM_ENABLED, if (value) 1 else 0)
+
+    var isSfxEnabled: Boolean
+        get() = store.getInt(KEY_SFX_ENABLED, 1) == 1
+        set(value) = store.putInt(KEY_SFX_ENABLED, if (value) 1 else 0)
+
+    var bgmVolumePercent: Int
+        get() = store.getInt(KEY_BGM_VOLUME, 75).coerceIn(0, 100)
+        set(value) = store.putInt(KEY_BGM_VOLUME, value.coerceIn(0, 100))
+
+    var sfxVolumePercent: Int
+        get() = store.getInt(KEY_SFX_VOLUME, 90).coerceIn(0, 100)
+        set(value) = store.putInt(KEY_SFX_VOLUME, value.coerceIn(0, 100))
 
     fun upgradeLevel(type: HoneyBadgerUpgradeType): Int =
         store.getInt(type.key, 0).coerceIn(0, type.maxLevel)

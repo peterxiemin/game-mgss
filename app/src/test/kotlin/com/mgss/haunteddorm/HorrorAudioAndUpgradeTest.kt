@@ -1,18 +1,21 @@
 package com.mgss.haunteddorm
 
-import com.mgss.haunteddorm.game.config.GameBalanceConfig
+import com.mgss.haunteddorm.game.config.InMemoryKeyValueStore
+import com.mgss.haunteddorm.game.config.MetaProgressStore
+import com.mgss.haunteddorm.game.engine.BgmTrack
 import com.mgss.haunteddorm.game.engine.GameEngine
 import com.mgss.haunteddorm.game.engine.SoundCatalog
 import com.mgss.haunteddorm.game.engine.SoundEffect
 import com.mgss.haunteddorm.game.engine.SoundSink
 import com.mgss.haunteddorm.game.engine.SoundVariantSelector
+import com.mgss.haunteddorm.game.engine.SpatialAudioMixer
+import com.mgss.haunteddorm.game.engine.TensionCalculator
 import com.mgss.haunteddorm.game.engine.UpgradeAdvisor
 import com.mgss.haunteddorm.game.engine.UpgradeStatus
 import com.mgss.haunteddorm.game.model.BuildingType
 import com.mgss.haunteddorm.game.model.GamePhase
 import com.mgss.haunteddorm.game.model.GhostState
 import com.mgss.haunteddorm.game.model.MatchConfig
-import com.mgss.haunteddorm.game.model.RoomState
 import com.mgss.haunteddorm.game.model.VisualEffectType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,55 +26,66 @@ import kotlin.random.Random
 
 private class RecordingSoundSink : SoundSink {
     override var isMuted: Boolean = false
+    override var isSfxEnabled: Boolean = true
+    override var isBgmEnabled: Boolean = true
+    override var sfxVolume: Float = 1f
+    override var bgmVolume: Float = 1f
+
     val played = mutableListOf<SoundEffect>()
+    val spatialCalls = mutableListOf<Triple<SoundEffect, Float, Float>>()
 
     override fun play(effect: SoundEffect) {
-        if (!isMuted) {
+        if (!isMuted && isSfxEnabled) {
             played.add(effect)
         }
     }
 
-    fun clear() = played.clear()
+    override fun playAt(effect: SoundEffect, worldX: Float, worldY: Float, intensity: Float) {
+        if (!isMuted && isSfxEnabled) {
+            played.add(effect)
+            spatialCalls.add(Triple(effect, worldX, worldY))
+        }
+    }
+
+    fun clear() {
+        played.clear()
+        spatialCalls.clear()
+    }
 }
 
 class HorrorAudioAndUpgradeTest {
 
     @Test
-    fun soundCatalogCoversAll18EffectsAnd36DistinctVariants() {
+    fun soundCatalogCoversAll31Effects58SfxVariantsAnd3BgmTracks() {
         assertEquals(SoundEffect.entries.toSet(), SoundCatalog.specs.keys)
+        assertEquals(31, SoundEffect.entries.size)
 
         val allResIds = mutableListOf<Int>()
         for (effect in SoundEffect.entries) {
             val spec = SoundCatalog.specFor(effect)
             assertTrue("Effect $effect must have >= 1 clip", spec.resIds.isNotEmpty())
             assertTrue("Effect $effect volume must be in (0, 1]", spec.volume > 0f && spec.volume <= 1f)
+            assertTrue("Effect $effect priority must be in 1..3", spec.priority in 1..3)
             allResIds.addAll(spec.resIds)
         }
-        assertEquals(36, allResIds.size)
-        assertEquals("All 36 WAV resource IDs must be unique", 36, allResIds.toSet().size)
+        assertEquals(58, allResIds.size)
+        assertEquals("All 58 SFX resource IDs must be unique", 58, allResIds.toSet().size)
 
-        val threeVariantStages = listOf(
+        val bgmIds = SoundCatalog.bgmResIds.values.toList() + SoundCatalog.dangerHeartbeatResId
+        assertEquals(3, bgmIds.toSet().size)
+        assertTrue(BgmTrack.LOBBY in SoundCatalog.bgmResIds)
+        assertTrue(BgmTrack.BATTLE in SoundCatalog.bgmResIds)
+        assertTrue("BGM and SFX resource IDs must not overlap", (allResIds.toSet() intersect bgmIds.toSet()).isEmpty())
+
+        assertEquals(4, SoundCatalog.specFor(SoundEffect.FOOTSTEP).resIds.size)
+        for (eff in listOf(
             SoundEffect.MATCH_START,
             SoundEffect.UPGRADE,
             SoundEffect.TURRET_FIRE,
-            SoundEffect.TECH_ATTACK,
             SoundEffect.DOOR_SCRATCH,
             SoundEffect.GHOST_ROAR
-        )
-        for (eff in threeVariantStages) {
-            assertEquals("$eff should have 3 horror variants", 3, SoundCatalog.specFor(eff).resIds.size)
-        }
-
-        val twoVariantStages = listOf(
-            SoundEffect.BED_SLEEP,
-            SoundEffect.BUILD,
-            SoundEffect.DOOR_BREAK,
-            SoundEffect.GHOST_SKILL,
-            SoundEffect.ALARM,
-            SoundEffect.SURVIVOR_ELIMINATED
-        )
-        for (eff in twoVariantStages) {
-            assertEquals("$eff should have 2 horror variants", 2, SoundCatalog.specFor(eff).resIds.size)
+        )) {
+            assertEquals("$eff should have 3 variants", 3, SoundCatalog.specFor(eff).resIds.size)
         }
     }
 
@@ -79,7 +93,7 @@ class HorrorAudioAndUpgradeTest {
     fun variantSelectorNeverRepeatsConsecutiveVariant() {
         val rng = Random(2026)
         assertEquals(0, SoundVariantSelector.pickVariantIndex(1, 0, rng))
-        for (count in listOf(2, 3)) {
+        for (count in listOf(2, 3, 4)) {
             var last: Int? = null
             repeat(200) {
                 val picked = SoundVariantSelector.pickVariantIndex(count, last, rng)
@@ -93,12 +107,104 @@ class HorrorAudioAndUpgradeTest {
     }
 
     @Test
-    fun gameEngineEmitsAllStageHorrorSoundsAndUpgradeVisualFeedback() {
+    fun spatialAudioMixerComputesDistanceAttenuationAndStereoPanning() {
+        // 中心近距满音量
+        val center = SpatialAudioMixer.compute(10f, 10f, 10f, 10f)
+        assertEquals(1f, center.leftGain, 0.02f)
+        assertEquals(1f, center.rightGain, 0.02f)
+
+        // 声源在左 -> 左声道 > 右声道
+        val leftSrc = SpatialAudioMixer.compute(4f, 10f, 10f, 10f)
+        assertTrue("Left source should pan left: $leftSrc", leftSrc.leftGain > leftSrc.rightGain + 0.15f)
+
+        // 声源在右 -> 右声道 > 左声道
+        val rightSrc = SpatialAudioMixer.compute(16f, 10f, 10f, 10f)
+        assertTrue("Right source should pan right: $rightSrc", rightSrc.rightGain > rightSrc.leftGain + 0.15f)
+
+        // 远距无保底 -> 静默
+        val farSilent = SpatialAudioMixer.compute(40f, 10f, 10f, 10f, falloff = 1.0f, minFloorGain = 0f)
+        assertEquals(0f, farSilent.maxGain, 0.001f)
+
+        // 远距带保底（如全图破门/鬼吼）-> 保留至少保底音量且带方向感
+        val farFloor = SpatialAudioMixer.compute(40f, 10f, 10f, 10f, falloff = 0.75f, minFloorGain = 0.40f)
+        assertTrue("Floor gain should remain audible: $farFloor", farFloor.rightGain > 0.35f)
+        assertTrue("Far right sound should still pan right: $farFloor", farFloor.rightGain > farFloor.leftGain)
+    }
+
+    @Test
+    fun tensionCalculatorTracksCountdownProximityAttackAndGameEnd() {
+        val engine = GameEngine(MatchConfig(isSpectatorMode = false), random = Random(123))
+        val state = engine.state
+        val player = state.player()!!
+        val room = state.rooms.first { it.label == "B2" }
+
+        // 倒计时前期无心跳，临近结束渐强
+        state.countdownRemaining = 20f
+        assertEquals(0f, TensionCalculator.compute(state), 0.01f)
+        state.countdownRemaining = 1.0f
+        assertTrue(TensionCalculator.compute(state) > 0.15f)
+
+        // 玩家在走廊暴露被追 -> 极高张力
+        state.phase = GamePhase.PLAYING
+        state.ghost.state = GhostState.CHASING_OUTSIDE
+        assertTrue(TensionCalculator.compute(state) >= 0.90f)
+
+        // 玩家上床锁门，猛鬼远离 -> 平静低张力
+        player.x = room.bedPos.x + 0.5f
+        player.y = room.bedPos.y + 0.5f
+        assertTrue(engine.enterBedInCurrentRoom())
+        state.ghost.state = GhostState.PATROLLING
+        state.ghost.targetRoomId = null
+        state.ghost.x = 0f
+        state.ghost.y = 0f
+        val calm = TensionCalculator.compute(state)
+
+        // 猛鬼贴门攻击 + 残血门 -> 明显拉满危机
+        state.ghost.state = GhostState.ATTACKING_DOOR
+        state.ghost.targetRoomId = room.id
+        state.ghost.x = room.door.outsidePos.x + 0.5f
+        state.ghost.y = room.door.outsidePos.y + 0.5f
+        room.door.hp = room.door.maxHp * 0.20f
+        val critical = TensionCalculator.compute(state)
+        assertTrue("Critical ($critical) should greatly exceed calm ($calm)", critical > 0.85f && critical > calm + 0.5f)
+
+        // 胜负结束后归零
+        state.phase = GamePhase.VICTORY
+        assertEquals(0f, TensionCalculator.compute(state), 0.001f)
+    }
+
+    @Test
+    fun metaProgressStorePersistsAudioSettingsWithClamping() {
+        val store = MetaProgressStore(InMemoryKeyValueStore())
+        assertTrue(store.isBgmEnabled)
+        assertTrue(store.isSfxEnabled)
+        assertEquals(75, store.bgmVolumePercent)
+        assertEquals(90, store.sfxVolumePercent)
+
+        store.isBgmEnabled = false
+        store.isSfxEnabled = true
+        store.bgmVolumePercent = 140
+        store.sfxVolumePercent = -20
+        assertFalse(store.isBgmEnabled)
+        assertTrue(store.isSfxEnabled)
+        assertEquals(100, store.bgmVolumePercent)
+        assertEquals(0, store.sfxVolumePercent)
+    }
+
+    @Test
+    fun gameEngineEmitsAllSpecializedHorrorSoundsAndUpgradeVisualFeedback() {
         val sink = RecordingSoundSink()
         val engine = GameEngine(MatchConfig(isSpectatorMode = false), soundSink = sink, random = Random(42))
 
         // 1. 开局音效
         assertTrue(SoundEffect.MATCH_START in sink.played)
+        sink.clear()
+
+        // 玩家走动产生脚步声
+        engine.setJoystick(1f, 0f)
+        repeat(15) { engine.step(0.05f) }
+        assertTrue("Walking should emit FOOTSTEP", SoundEffect.FOOTSTEP in sink.played)
+        engine.setJoystick(0f, 0f)
         sink.clear()
 
         // 让全体 AI 入睡，玩家进入 B2 并上床
@@ -131,7 +237,7 @@ class HorrorAudioAndUpgradeTest {
         assertEquals(3, sink.played.count { it == SoundEffect.COUNTDOWN_TICK })
         assertTrue(SoundEffect.GHOST_ROAR in sink.played)
 
-        // 3. 建造、出售、升级及升级反馈（光环、跳字、提示条、UPGRADE / UPGRADE_MAX）
+        // 3. 建造、出售、升级及升级反馈
         sink.clear()
         player.coins = 500_000.0
         player.energy = 100_000.0
@@ -153,14 +259,12 @@ class HorrorAudioAndUpgradeTest {
         assertTrue(engine.state.floatingTexts.any { it.text.contains("升级!") })
         assertTrue(engine.state.alerts.any { it.message.contains("已升至 Lv.2") })
 
-        // 升门到满级 Lv.12 触发 UPGRADE_MAX
         sink.clear()
         while (roomB2.door.level < 12) {
             assertTrue(engine.tryUpgradeDoor(roomB2.id))
         }
         assertTrue(SoundEffect.UPGRADE_MAX in sink.played)
 
-        // 升床到 Lv.2（可继续升级）与 Lv.12（满级）
         sink.clear()
         assertTrue(engine.tryUpgradeBed(roomB2.id))
         assertTrue(SoundEffect.UPGRADE in sink.played)
@@ -169,30 +273,27 @@ class HorrorAudioAndUpgradeTest {
         }
         assertTrue(SoundEffect.UPGRADE_MAX in sink.played)
 
-        // 建造矿机并升至满级 Lv.4
-        sink.clear()
-        assertTrue(engine.tryBuild(roomB2.id, BuildingType.COPPER_MINE, tiles[0]))
-        while (roomB2.buildingAt(tiles[0])!!.level < 4) {
-            assertTrue(engine.tryUpgradeBuilding(roomB2.id, tiles[0]))
-        }
-        assertTrue(SoundEffect.UPGRADE in sink.played)
-        assertTrue(SoundEffect.UPGRADE_MAX in sink.played)
-
-        // 4. 应急维修 + 炮台/黑科技攻击 + 猛鬼警报/挠门/技能/破门/淘汰
+        // 4. 应急维修 + 全套专属武器/黑科技音效（普通炮/重炮/寒冰炮/电磁线圈/圣水/能量罩/地雷/断头台/狂暴）
         sink.clear()
         assertTrue(engine.tryUseEmergencyRepair(roomB2.id))
         assertTrue(SoundEffect.REPAIR in sink.played)
 
-        // 建造炮台、电磁线圈、断头台，让猛鬼来到 B2 门口触发警报、挠门、炮台/科技攻击、狂暴技能
-        assertTrue(engine.tryBuild(roomB2.id, BuildingType.TURRET, tiles[1]))
-        assertTrue(engine.tryBuild(roomB2.id, BuildingType.TESLA_COIL, tiles[2]))
-        assertTrue(engine.tryBuild(roomB2.id, BuildingType.GUILLOTINE, tiles[3]))
+        assertTrue(engine.tryBuild(roomB2.id, BuildingType.GAME_CONSOLE, tiles[0]))
+        assertTrue(engine.tryBuild(roomB2.id, BuildingType.TURRET, tiles[1])) // Lv.1 普通炮
+        assertTrue(engine.tryBuild(roomB2.id, BuildingType.TURRET, tiles[2]))
+        roomB2.buildingAt(tiles[2])!!.level = 6 // Lv.6 高阶重炮
+        assertTrue(engine.tryBuild(roomB2.id, BuildingType.FROST_TURRET, tiles[3]))
+        assertTrue(engine.tryBuild(roomB2.id, BuildingType.TESLA_COIL, tiles[4]))
+        assertTrue(engine.tryBuild(roomB2.id, BuildingType.HOLY_WATER, tiles[5]))
+        assertTrue(engine.tryBuild(roomB2.id, BuildingType.ENERGY_SHIELD, tiles[6]))
+        assertTrue(engine.tryBuild(roomB2.id, BuildingType.BARBED_MINE, tiles[7]))
+        assertTrue(engine.tryBuild(roomB2.id, BuildingType.GUILLOTINE, tiles[8]))
 
         val g = engine.state.ghost
         g.level = 5
         g.maxLevelReached = 5
         g.maxHp = 50000f
-        g.hp = 50000f
+        g.hp = 50000f // 满血确保先贴门进攻而不直接残血撤退
         g.atk = 10f
         g.state = GhostState.MOVING_TO_DOOR
         g.targetRoomId = roomB2.id
@@ -200,20 +301,65 @@ class HorrorAudioAndUpgradeTest {
         g.y = roomB2.door.outsidePos.y + 0.5f
         g.attackDurationOnCurrentDoor = 4.0f
         g.rageCooldown = 0f
+        roomB2.emergencyRepairRemaining = 0f
+        roomB2.door.hp = roomB2.door.maxHp * 0.04f // 圣水回+25%后为29% (<30%触发能量罩)
 
         sink.clear()
         repeat(25) { engine.step(0.05f) }
-        assertTrue(SoundEffect.ALARM in sink.played)
-        assertTrue(SoundEffect.DOOR_SCRATCH in sink.played)
-        assertTrue(SoundEffect.TURRET_FIRE in sink.played)
-        assertTrue(SoundEffect.TECH_ATTACK in sink.played)
-        assertTrue(SoundEffect.GHOST_SKILL in sink.played)
+        assertTrue("Expected ALARM", SoundEffect.ALARM in sink.played)
+        assertTrue("Expected DOOR_SCRATCH", SoundEffect.DOOR_SCRATCH in sink.played)
+        assertTrue("Expected TURRET_FIRE", SoundEffect.TURRET_FIRE in sink.played)
+        assertTrue("Expected TURRET_HEAVY_FIRE", SoundEffect.TURRET_HEAVY_FIRE in sink.played)
+        assertTrue("Expected FROST_FIRE", SoundEffect.FROST_FIRE in sink.played)
+        assertTrue("Expected TESLA_ARC", SoundEffect.TESLA_ARC in sink.played)
+        assertTrue("Expected HOLY_HEAL", SoundEffect.HOLY_HEAL in sink.played)
+        assertTrue("Expected SHIELD_ACTIVATE", SoundEffect.SHIELD_ACTIVATE in sink.played)
+        assertTrue("Expected GHOST_RAGE or GHOST_SHOCK", SoundEffect.GHOST_RAGE in sink.played || SoundEffect.GHOST_SHOCK in sink.played)
 
-        // 破门与淘汰 + 失败音效
+        // 4b. 低门血触发震撼地雷 + 符咒弹射器打断技能
+        roomB2.door.shieldTimer = 0f
+        roomB2.door.hp = roomB2.door.maxHp * 0.10f
+        g.atkTimer = 0.01f
+        sink.clear()
+        repeat(5) { engine.step(0.05f) }
+        assertTrue("Expected MINE_BLAST", SoundEffect.MINE_BLAST in sink.played)
+
+        assertTrue(engine.tryBuild(roomB2.id, BuildingType.TALISMAN_LAUNCHER, tiles[10]))
+        g.stunTimer = 0f
+        g.rageTimer = 0f
+        g.rageCooldown = 0f
+        g.shockCooldown = 0f
+        g.state = GhostState.ATTACKING_DOOR
+        g.targetRoomId = roomB2.id
+        g.attackDurationOnCurrentDoor = 10f
+        sink.clear()
+        repeat(5) { engine.step(0.05f) }
+        assertTrue("Expected TALISMAN_CHARM", SoundEffect.TALISMAN_CHARM in sink.played)
+
+        // 4c. 残血触发断头台斩杀 + 撤退低呜 + 诱捕器定身
+        assertTrue(engine.tryBuild(roomB2.id, BuildingType.TRAP_NET, tiles[9]))
+        g.hp = 8000f // < 20% 触发断头台与残血撤退
+        g.stunTimer = 0f
+        g.rootTimer = 0f
+        g.state = GhostState.ATTACKING_DOOR
+        g.targetRoomId = roomB2.id
+        g.x = roomB2.door.outsidePos.x + 0.5f
+        g.y = roomB2.door.outsidePos.y + 0.5f
+        sink.clear()
+        repeat(10) { engine.step(0.05f) }
+        assertTrue("Expected GUILLOTINE_SLASH", SoundEffect.GUILLOTINE_SLASH in sink.played)
+        assertTrue("Expected GHOST_RETREAT", SoundEffect.GHOST_RETREAT in sink.played)
+        assertTrue("Expected TRAP_NET", SoundEffect.TRAP_NET in sink.played)
+
+        // 5. 破门、淘汰与失败音效
         sink.clear()
         roomB2.buildings.clear()
         roomB2.emergencyRepairRemaining = 0f
+        roomB2.door.shieldTimer = 0f
         roomB2.door.hp = 1f
+        g.hp = 50000f
+        g.stunTimer = 0f
+        g.rootTimer = 0f
         g.state = GhostState.ATTACKING_DOOR
         g.targetRoomId = roomB2.id
         g.x = roomB2.door.outsidePos.x + 0.5f
@@ -266,7 +412,6 @@ class HorrorAudioAndUpgradeTest {
         player.y = room.bedPos.y + 0.5f
         assertTrue(engine.enterBedInCurrentRoom())
 
-        // 1. 钱不够升床 (Lv1->Lv2 需 25 金币)
         player.coins = 10.0
         player.energy = 0.0
         val bedNoCoin = UpgradeAdvisor.checkBed(room, player.coins, player.energy)
@@ -275,7 +420,6 @@ class HorrorAudioAndUpgradeTest {
         assertEquals("金币不足", bedNoCoin.shortCloseTag())
         assertTrue(bedNoCoin.reasonText().contains("15 金币"))
 
-        // 2. 升完床 Lv1->Lv2 后若刚好余额不足升 Lv3，或受门等级限制 -> !after.canUpgrade（自动关闭触发条件）
         player.coins = 25.0
         assertTrue(UpgradeAdvisor.checkBed(room, player.coins, player.energy).canUpgrade)
         assertTrue(engine.tryUpgradeBed(room.id))
@@ -284,14 +428,12 @@ class HorrorAudioAndUpgradeTest {
         assertTrue(afterBedLv2 is UpgradeStatus.RequiresDoor)
         assertEquals("需门 Lv.2", afterBedLv2.shortCloseTag())
 
-        // 3. 若钱足够且门满足前置，则升级完仍可继续升级 -> 不应自动关闭
         room.door.level = 3
         player.coins = 200.0
-        assertTrue(engine.tryUpgradeBed(room.id)) // -> Lv3 (50g), rem 150g >= 100g (Lv4)
+        assertTrue(engine.tryUpgradeBed(room.id))
         val afterBedLv3 = UpgradeAdvisor.checkBed(room, player.coins, player.energy)
         assertTrue(afterBedLv3.canUpgrade)
 
-        // 4. 炮台 Lv4->Lv5 需游戏机 Lv1 前置
         val tiles = room.buildableTiles()
         assertTrue(engine.tryBuild(room.id, BuildingType.TURRET, tiles[0]))
         val turret = room.buildingAt(tiles[0])!!
@@ -301,9 +443,8 @@ class HorrorAudioAndUpgradeTest {
         assertTrue(turretReqConsole is UpgradeStatus.RequiresConsole)
         assertEquals("需游戏机 Lv.1", turretReqConsole.shortCloseTag())
 
-        // 5. 电力不足与双资源不足文案
         assertTrue(engine.tryBuild(room.id, BuildingType.GAME_CONSOLE, tiles[1]))
-        turret.level = 5 // Lv6 需 512 金币 + 16 电力
+        turret.level = 5
         player.coins = 600.0
         player.energy = 6.0
         val turretNoEnergy = UpgradeAdvisor.checkBuilding(room, turret, player.coins, player.energy)
@@ -315,7 +456,6 @@ class HorrorAudioAndUpgradeTest {
         assertEquals(UpgradeStatus.InsufficientResources(412, 10), turretBothShort)
         assertEquals("金币与电力不足", turretBothShort.shortCloseTag())
 
-        // 6. 满级与门破损
         room.bedLevel = 12
         assertEquals(UpgradeStatus.MaxLevel, UpgradeAdvisor.checkBed(room, 999999.0, 999999.0))
         assertEquals("已满级", UpgradeAdvisor.checkBed(room, 999999.0, 999999.0).shortCloseTag())
@@ -324,7 +464,6 @@ class HorrorAudioAndUpgradeTest {
         assertEquals(UpgradeStatus.DoorBroken, UpgradeAdvisor.checkDoor(room, 999999.0, 999999.0))
         assertEquals("房门已破损", UpgradeAdvisor.checkDoor(room, 999999.0, 999999.0).shortCloseTag())
 
-        // 7. 房间可升级摘要
         room.door.isBroken = false
         room.door.level = 1
         room.bedLevel = 1

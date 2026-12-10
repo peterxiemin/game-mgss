@@ -33,7 +33,14 @@ class MainActivity : ComponentActivity() {
         )
 
         val metaStore = MetaProgressStore(SharedPrefsKeyValueStore(this))
-        val manager = SoundManager(initialMuted = metaStore.isMuted, context = this)
+        val manager = SoundManager(
+            initialMuted = metaStore.isMuted,
+            initialSfxEnabled = metaStore.isSfxEnabled,
+            initialBgmEnabled = metaStore.isBgmEnabled,
+            initialSfxVolume = metaStore.sfxVolumePercent / 100f,
+            initialBgmVolume = metaStore.bgmVolumePercent / 100f,
+            context = this
+        )
         soundManager = manager
 
         setContent {
@@ -69,6 +76,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onPause() {
+        soundManager?.onAppPause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        soundManager?.onAppResume()
     }
 
     override fun onDestroy() {
