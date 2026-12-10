@@ -63,6 +63,9 @@ import com.mgss.haunteddorm.BuildConfig
 import com.mgss.haunteddorm.R
 import com.mgss.haunteddorm.game.config.HoneyBadgerUpgradeType
 import com.mgss.haunteddorm.game.config.MetaProgressStore
+import com.mgss.haunteddorm.game.engine.NoOpSoundSink
+import com.mgss.haunteddorm.game.engine.SoundEffect
+import com.mgss.haunteddorm.game.engine.SoundSink
 import com.mgss.haunteddorm.game.model.MatchConfig
 import com.mgss.haunteddorm.game.strategy.StrategyRegistry
 import com.mgss.haunteddorm.ui.design.DormTokens
@@ -70,6 +73,7 @@ import com.mgss.haunteddorm.update.AppUpdater
 import com.mgss.haunteddorm.update.InstallLaunchResult
 import com.mgss.haunteddorm.update.ReleaseInfo
 import com.mgss.haunteddorm.update.UpdateCheckState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -90,6 +94,7 @@ private val PLAYABLE_CHARACTERS = listOf(
 @Composable
 fun LobbyScreen(
     metaStore: MetaProgressStore,
+    soundSink: SoundSink = NoOpSoundSink,
     onStartMatch: (MatchConfig) -> Unit
 ) {
     var coins by remember { mutableIntStateOf(metaStore.honeyBadgerCoins) }
@@ -587,6 +592,7 @@ fun LobbyScreen(
         HoneyBadgerShopDialog(
             metaStore = metaStore,
             coins = coins,
+            soundSink = soundSink,
             onPurchased = {
                 coins = metaStore.honeyBadgerCoins
                 shopRefreshTick++
@@ -752,9 +758,20 @@ private fun LobbyAvatarChoiceSlot(
 private fun HoneyBadgerShopDialog(
     metaStore: MetaProgressStore,
     coins: Int,
+    soundSink: SoundSink,
     onPurchased: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var feedbackBanner by remember { mutableStateOf<String?>(null) }
+    var shouldAutoClose by remember { mutableStateOf(false) }
+
+    LaunchedEffect(shouldAutoClose) {
+        if (shouldAutoClose) {
+            delay(800L)
+            onDismiss()
+        }
+    }
+
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             color = DormTokens.CardSurface,
@@ -798,6 +815,24 @@ private fun HoneyBadgerShopDialog(
                     )
                 }
 
+                feedbackBanner?.let { msg ->
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        color = Color(0x284ADE80),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, DormTokens.SafeGreen.copy(alpha = 0.7f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = msg,
+                            color = DormTokens.SafeGreen,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -824,10 +859,25 @@ private fun HoneyBadgerShopDialog(
                                 Button(
                                     onClick = {
                                         if (metaStore.tryPurchaseUpgrade(type)) {
+                                            val newLv = metaStore.upgradeLevel(type)
+                                            soundSink.play(
+                                                if (newLv >= type.maxLevel) SoundEffect.UPGRADE_MAX else SoundEffect.UPGRADE
+                                            )
                                             onPurchased()
+                                            val updatedCoins = metaStore.honeyBadgerCoins
+                                            val anyStillAffordable = HoneyBadgerUpgradeType.entries.any { t ->
+                                                val nextCost = t.costForNextLevel(metaStore.upgradeLevel(t))
+                                                nextCost != null && updatedCoins >= nextCost
+                                            }
+                                            if (anyStillAffordable) {
+                                                feedbackBanner = "✓ 强化成功：${type.title} Lv.$newLv"
+                                            } else {
+                                                feedbackBanner = "✓ 强化成功：${type.title} Lv.$newLv · 暂无可继续强化项，即将关闭"
+                                                shouldAutoClose = true
+                                            }
                                         }
                                     },
-                                    enabled = cost != null && coins >= cost,
+                                    enabled = !shouldAutoClose && cost != null && coins >= cost,
                                     modifier = Modifier.height(38.dp),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),

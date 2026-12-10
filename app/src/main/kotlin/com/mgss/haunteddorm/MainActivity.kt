@@ -23,6 +23,8 @@ import com.mgss.haunteddorm.ui.design.DormTokens
 import com.mgss.haunteddorm.ui.theme.HauntedDormTheme
 
 class MainActivity : ComponentActivity() {
+    private var soundManager: SoundManager? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -31,7 +33,8 @@ class MainActivity : ComponentActivity() {
         )
 
         val metaStore = MetaProgressStore(SharedPrefsKeyValueStore(this))
-        val soundManager = SoundManager(initialMuted = metaStore.isMuted, context = this)
+        val manager = SoundManager(initialMuted = metaStore.isMuted, context = this)
+        soundManager = manager
 
         setContent {
             HauntedDormTheme(darkTheme = true, dynamicColor = false) {
@@ -43,6 +46,7 @@ class MainActivity : ComponentActivity() {
                     if (currentConfig == null) {
                         LobbyScreen(
                             metaStore = metaStore,
+                            soundSink = manager,
                             onStartMatch = { cfg ->
                                 activeMatch = cfg
                                 matchInstanceKey++
@@ -53,7 +57,7 @@ class MainActivity : ComponentActivity() {
                             matchKey = matchInstanceKey,
                             config = currentConfig,
                             metaStore = metaStore,
-                            soundSink = soundManager,
+                            soundSink = manager,
                             onPlayAgain = {
                                 matchInstanceKey++
                             },
@@ -65,5 +69,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        soundManager?.release()
+        soundManager = null
+        super.onDestroy()
     }
 }
