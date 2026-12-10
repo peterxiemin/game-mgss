@@ -392,11 +392,14 @@ fun GameScreen(
                             val doorRoom = state.rooms.asSequence()
                                 .filter { room -> state.survivors.any { it.id == room.ownerSurvivorId && it.isAlive } }
                                 .map { it to (tap - doorScreenCenter(it.door, camera)).getDistance() }
-                                .filter { (_, distance) -> distance <= camera.tilePx * 0.85f }
+                                .filter { (_, distance) -> distance <= camera.tilePx * 1.15f }
                                 .minByOrNull { (_, distance) -> distance }
                                 ?.first
-                            val room = doorRoom ?: camera.screenToTile(tap.x, tap.y)?.let {
-                                GridPathfinder.findRoomAt(state, it)
+                            val room = doorRoom ?: camera.screenToTile(tap.x, tap.y)?.let { tappedTile ->
+                                state.rooms.firstOrNull { r ->
+                                    r.door.outsidePos == tappedTile &&
+                                        state.survivors.any { it.id == r.ownerSurvivorId && it.isAlive }
+                                } ?: GridPathfinder.findRoomAt(state, tappedTile)
                             }
                             if (room != null) {
                                 val accepted = engine.commandGhostAttackRoom(room.id)

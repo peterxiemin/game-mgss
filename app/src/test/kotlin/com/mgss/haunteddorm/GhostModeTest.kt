@@ -496,6 +496,97 @@ class GhostModeTest {
         assertEquals(0f, TensionCalculator.compute(state), 0f)
     }
 
+    @Test
+    fun joystickPushingIntoIntactDoorAttacksWithoutReleasing() {
+        val engine = awakeEngine()
+        val state = engine.state
+        val ghost = state.ghost
+        val room = occupiedRooms(engine).first()
+        val door = room.door
+        placeGhost(engine, door.outsidePos)
+        val initialHp = door.hp
+        val dx = (door.insidePos.x - door.outsidePos.x).toFloat()
+        val dy = (door.insidePos.y - door.outsidePos.y).toFloat()
+
+        engine.setJoystick(dx, dy)
+        advance(engine, 2.0f)
+        assertWalkable(engine)
+        assertEquals(GhostState.ATTACKING_DOOR, ghost.state)
+        assertEquals(room.id, ghost.targetRoomId)
+        assertTrue(door.hp < initialHp)
+        assertTrue(ghost.xp > 0f)
+
+        engine.setJoystick(-dx, -dy)
+        advance(engine, 0.2f)
+        assertEquals(GhostState.PATROLLING, ghost.state)
+        assertNull(ghost.targetRoomId)
+    }
+
+    @Test
+    fun joystickReleaseNearDoorSnapsWithinForgivingRadiusAndEntersBrokenRoom() {
+        val engine = awakeEngine()
+        val state = engine.state
+        val ghost = state.ghost
+        val rooms = occupiedRooms(engine)
+        val room = rooms.first()
+        val outside = room.door.outsidePos
+        val adjacent = listOf(
+            GridPos(outside.x + 1, outside.y),
+            GridPos(outside.x - 1, outside.y),
+            GridPos(outside.x, outside.y + 1),
+            GridPos(outside.x, outside.y - 1)
+        ).first {
+            GridPathfinder.isWalkableTile(state, it, emptySet()) &&
+                GridPathfinder.findPath(state, it, outside).size == 1
+        }
+        placeGhost(engine, adjacent)
+        val initialHp = room.door.hp
+        engine.setJoystick(1f, 0f)
+        engine.setJoystick(0f, 0f)
+        engine.step(0.05f)
+        assertTrue(ghost.state == GhostState.MOVING_TO_DOOR || ghost.state == GhostState.ATTACKING_DOOR)
+        assertEquals(room.id, ghost.targetRoomId)
+        stepUntil(engine, 2.5f) { ghost.state == GhostState.ATTACKING_DOOR && room.door.hp < initialHp }
+
+        val brokenRoom = rooms[1]
+        brokenRoom.door.hp = 0f
+        brokenRoom.door.isBroken = true
+        brokenRoom.door.isClosed = false
+        placeGhost(engine, brokenRoom.door.outsidePos)
+        engine.setJoystick(1f, 0f)
+        engine.setJoystick(0f, 0f)
+        engine.step(0.05f)
+        assertEquals(GhostState.ENTERING_ROOM, ghost.state)
+        assertEquals(brokenRoom.id, ghost.targetRoomId)
+        stepUntil(engine, 6.0f) {
+            state.survivors.none { it.id == brokenRoom.ownerSurvivorId && it.isAlive }
+        }
+    }
+
+    @Test
+    fun movingToDoorAtTileEdgeDoesNotStallAndAttacksDoor() {
+        val engine = awakeEngine()
+        val ghost = engine.state.ghost
+        val room = occupiedRooms(engine).first()
+        val outside = room.door.outsidePos
+        val initialHp = room.door.hp
+        ghost.x = outside.x + 0.02f
+        ghost.y = outside.y + 0.02f
+        ghost.state = GhostState.MOVING_TO_DOOR
+        ghost.targetRoomId = room.id
+        ghost.path.clear()
+        stepUntil(engine, 2.0f) { ghost.state == GhostState.ATTACKING_DOOR && room.door.hp < initialHp }
+        assertWalkable(engine)
+    }
+
+    @Test
+    fun commandingEmptyRoomReturnsFalseAndShowsHintAlert() {
+        val engine = awakeEngine()
+        val emptyRoom = engine.state.rooms.first { it.ownerSurvivorId == null }
+        assertFalse(engine.commandGhostAttackRoom(emptyRoom.id))
+        assertTrue(engine.state.alerts.lastOrNull()?.message?.contains("空房间") == true)
+    }
+
     private fun ghostEngine(audio: RecordingSoundSink = RecordingSoundSink(), bonuses: MetaBonuses = MetaBonuses()) =
         GameEngine(MatchConfig(playerRole = PlayerRole.GHOST), bonuses, audio, random = Random(17))
 
