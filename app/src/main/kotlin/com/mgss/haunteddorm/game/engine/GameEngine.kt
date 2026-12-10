@@ -56,6 +56,7 @@ class GameEngine(
     private var joystickDx = 0f
     private var joystickDy = 0f
     private var pathRepathTimer = 0f
+    private var lastCountdownBeepSec = 4
 
     init {
         val map = DormMapTemplates.createClassic16RoomMap(metaBonuses)
@@ -130,6 +131,7 @@ class GameEngine(
             isDanger = false,
             duration = 3.5f
         )
+        soundSink.play(SoundEffect.MATCH_START)
     }
 
     private fun nextId(): Int = nextEntityId++
@@ -210,7 +212,7 @@ class GameEngine(
         survivor.y = room.bedPos.y + 0.5f
         recomputeSurvivorRates(survivor, room)
         if (survivor.isPlayer) {
-            soundSink.play(SoundEffect.BUILD)
+            soundSink.play(SoundEffect.BED_SLEEP)
             addAlert("已上床产金 · 点空地建造", isDanger = false, duration = 3.0f)
         }
         checkAllInBedFastForward()
@@ -259,6 +261,13 @@ class GameEngine(
 
     private fun stepCountdown(dt: Float) {
         state.countdownRemaining = max(0f, state.countdownRemaining - dt)
+        if (state.countdownRemaining > 0f && state.countdownRemaining <= 3.0f) {
+            val sec = kotlin.math.ceil(state.countdownRemaining).toInt().coerceIn(1, 3)
+            if (sec < lastCountdownBeepSec) {
+                lastCountdownBeepSec = sec
+                soundSink.play(SoundEffect.COUNTDOWN_TICK)
+            }
+        }
         updatePlayerMovement(dt)
         updateAiRoomSelection(dt)
         checkAllInBedFastForward()
@@ -910,6 +919,7 @@ class GameEngine(
                     )
                 )
                 spawnFloatingText(door.insidePos.x + 0.5f, door.insidePos.y + 0.1f, "+25% 圣水", 0xFF38BDF8L)
+                if (owner.isPlayer) soundSink.play(SoundEffect.REPAIR)
             }
         }
 
@@ -932,7 +942,10 @@ class GameEngine(
                         maxLife = 0.6f
                     )
                 )
-                if (owner.isPlayer) addAlert("能量罩激活！宿舍门获得 3 秒无敌护盾", isDanger = false, duration = 3f)
+                if (owner.isPlayer) {
+                    soundSink.play(SoundEffect.REPAIR)
+                    addAlert("能量罩激活！宿舍门获得 3 秒无敌护盾", isDanger = false, duration = 3f)
+                }
             }
         }
 
@@ -967,6 +980,9 @@ class GameEngine(
                     )
                 )
                 spawnFloatingText(g.x, g.y - 0.6f, "地雷引爆! 眩晕2s", 0xFFFF6D00L)
+                if (owner.isPlayer || state.isSpectatorMode) {
+                    soundSink.play(SoundEffect.TECH_ATTACK)
+                }
                 if (g.hp > 0f) {
                     g.stunTimer = max(g.stunTimer, 2.0f)
                     g.state = GhostState.STUNNED
@@ -984,7 +1000,7 @@ class GameEngine(
             g.totalDoorsBroken += 1
             g.state = GhostState.ENTERING_ROOM
             g.path.clear()
-            soundSink.play(SoundEffect.GHOST_ROAR)
+            soundSink.play(SoundEffect.DOOR_BREAK)
             addAlert("${room.label} (${owner.name}) 宿舍门已被攻破！", isDanger = true, duration = 3.5f)
         }
     }
@@ -1013,6 +1029,7 @@ class GameEngine(
                 )
             )
             spawnFloatingText(g.x, g.y - 0.5f, "符咒打断! 眩晕3s", 0xFFFFD54FL)
+            soundSink.play(SoundEffect.TECH_ATTACK)
             addAlert("符咒弹射器成功打断猛鬼【${skill.displayName}】并眩晕 3 秒！", isDanger = false, duration = 3.5f)
             return
         }
@@ -1021,11 +1038,13 @@ class GameEngine(
             GhostSkillType.RAGE -> {
                 g.rageTimer = GameBalanceConfig.GHOST_RAGE_DURATION
                 g.rageCooldown = GameBalanceConfig.GHOST_RAGE_COOLDOWN
+                soundSink.play(SoundEffect.GHOST_SKILL)
                 spawnFloatingText(g.x, g.y - 0.5f, "狂暴!", 0xFFFF3B5CL)
                 addAlert("Lv.${g.level} 猛鬼开启【狂暴】，攻速与攻击大幅提升！", isDanger = true, duration = 3.2f)
             }
             GhostSkillType.SHOCK -> {
                 g.shockCooldown = GameBalanceConfig.GHOST_SHOCK_COOLDOWN
+                soundSink.play(SoundEffect.GHOST_SKILL)
                 state.effects.add(
                     VisualEffect(
                         id = nextId(),
@@ -1072,6 +1091,7 @@ class GameEngine(
             )
         )
         spawnFloatingText(state.ghost.x, state.ghost.y - 0.5f, "诱捕定身 2.5s!", 0xFF4ADE80L)
+        soundSink.play(SoundEffect.TECH_ATTACK)
         addAlert("诱捕器命中逃跑猛鬼，定身 2.5 秒！", isDanger = false, duration = 2.8f)
     }
 
@@ -1120,6 +1140,7 @@ class GameEngine(
         }
         val killXp = max(35f, GameBalanceConfig.ghostDef(state.ghost.level).xpToNext * 0.25f)
         grantGhostXp(rulesPolicy.computeGhostXpGain(killXp, state))
+        soundSink.play(SoundEffect.SURVIVOR_ELIMINATED)
         addAlert("${survivor.name} 已被猛鬼淘汰！", isDanger = true, duration = 4.0f)
     }
 
@@ -1178,6 +1199,7 @@ class GameEngine(
                             )
                         )
                         spawnFloatingText(g.x, g.y - 0.8f, "断头台斩杀!", 0xFFFF3B5CL)
+                        if (owner.isPlayer) soundSink.play(SoundEffect.TECH_ATTACK)
                         if (g.hp <= 0f) return
                     }
                 }
@@ -1205,6 +1227,7 @@ class GameEngine(
                                 isFrost = true
                             )
                         )
+                        if (owner.isPlayer) soundSink.play(SoundEffect.TURRET_FIRE)
                     }
                 }
 
@@ -1231,6 +1254,7 @@ class GameEngine(
                                 maxLife = 0.28f
                             )
                         )
+                        if (owner.isPlayer) soundSink.play(SoundEffect.TECH_ATTACK)
                         if (g.hp <= 0f) return
                     }
                 }
@@ -1471,7 +1495,27 @@ class GameEngine(
         owner.energy -= energyCost
         room.bedLevel += 1
         recomputeSurvivorRates(owner, room)
-        if (owner.isPlayer) soundSink.play(SoundEffect.BUILD)
+        if (owner.isPlayer) {
+            soundSink.play(if (room.bedLevel >= BuildingType.BED.maxLevel) SoundEffect.UPGRADE_MAX else SoundEffect.UPGRADE)
+            val bx = room.bedPos.x + 0.5f
+            val by = room.bedPos.y + 0.5f
+            state.effects.add(
+                VisualEffect(
+                    id = nextId(),
+                    type = VisualEffectType.LEVEL_UP_RING,
+                    x = bx,
+                    y = by,
+                    radius = 1.15f,
+                    colorHex = 0xFFFFD54FL,
+                    life = 0.55f,
+                    maxLife = 0.55f
+                )
+            )
+            spawnFloatingText(bx, by - 0.3f, "升级! Lv.${room.bedLevel}", 0xFFFFD54FL)
+            val after = UpgradeAdvisor.checkBed(room, owner.coins, owner.energy)
+            val suffix = if (!after.canUpgrade) " · ${after.shortCloseTag()}" else ""
+            addAlert("已升至 Lv.${room.bedLevel} ${next.name} (+${next.coinPerSec}金/秒)$suffix", isDanger = false, duration = 2.8f)
+        }
         return true
     }
 
@@ -1490,7 +1534,27 @@ class GameEngine(
         val newMax = next.maxHp * doorMult
         room.door.maxHp = newMax
         room.door.hp = newMax // 经典核心机制：升级门自动回满血
-        if (owner.isPlayer) soundSink.play(SoundEffect.BUILD)
+        if (owner.isPlayer) {
+            soundSink.play(if (room.door.level >= BuildingType.DOOR.maxLevel) SoundEffect.UPGRADE_MAX else SoundEffect.UPGRADE)
+            val dx = room.door.insidePos.x + 0.5f
+            val dy = room.door.insidePos.y + 0.5f
+            state.effects.add(
+                VisualEffect(
+                    id = nextId(),
+                    type = VisualEffectType.LEVEL_UP_RING,
+                    x = dx,
+                    y = dy,
+                    radius = 1.15f,
+                    colorHex = 0xFF4ADE80L,
+                    life = 0.55f,
+                    maxLife = 0.55f
+                )
+            )
+            spawnFloatingText(dx, dy - 0.3f, "升级! Lv.${room.door.level} 满血", 0xFF4ADE80L)
+            val after = UpgradeAdvisor.checkDoor(room, owner.coins, owner.energy)
+            val suffix = if (!after.canUpgrade) " · ${after.shortCloseTag()}" else ""
+            addAlert("已升至 Lv.${room.door.level} ${next.name}（满血）$suffix", isDanger = false, duration = 2.8f)
+        }
         return true
     }
 
@@ -1545,7 +1609,27 @@ class GameEngine(
         owner.energy -= energyCost
         b.level = nextLevel
         recomputeSurvivorRates(owner, room)
-        if (owner.isPlayer) soundSink.play(SoundEffect.BUILD)
+        if (owner.isPlayer) {
+            soundSink.play(if (b.level >= b.type.maxLevel) SoundEffect.UPGRADE_MAX else SoundEffect.UPGRADE)
+            val bx = b.gridX + 0.5f
+            val by = b.gridY + 0.5f
+            state.effects.add(
+                VisualEffect(
+                    id = nextId(),
+                    type = VisualEffectType.LEVEL_UP_RING,
+                    x = bx,
+                    y = by,
+                    radius = 1.15f,
+                    colorHex = 0xFF40C4FFL,
+                    life = 0.55f,
+                    maxLife = 0.55f
+                )
+            )
+            spawnFloatingText(bx, by - 0.3f, "升级! ${b.type.displayName} Lv.${b.level}", 0xFF40C4FFL)
+            val after = UpgradeAdvisor.checkBuilding(room, b, owner.coins, owner.energy, energyMult)
+            val suffix = if (!after.canUpgrade) " · ${after.shortCloseTag()}" else ""
+            addAlert("已升至 ${b.type.displayName} Lv.${b.level}$suffix", isDanger = false, duration = 2.8f)
+        }
         return true
     }
 
@@ -1580,7 +1664,7 @@ class GameEngine(
         owner.repairSkillCooldown = GameBalanceConfig.EMERGENCY_REPAIR_COOLDOWN
         room.emergencyRepairRemaining = GameBalanceConfig.EMERGENCY_REPAIR_DURATION
         if (owner.isPlayer) {
-            soundSink.play(SoundEffect.BUILD)
+            soundSink.play(SoundEffect.REPAIR)
             addAlert("已开启应急维修 (+50%HP)", isDanger = false, duration = 2.5f)
         }
         return true

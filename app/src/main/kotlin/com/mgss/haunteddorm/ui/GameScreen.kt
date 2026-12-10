@@ -85,6 +85,8 @@ import com.mgss.haunteddorm.game.config.MetaProgressStore
 import com.mgss.haunteddorm.game.engine.GameEngine
 import com.mgss.haunteddorm.game.engine.GridPathfinder
 import com.mgss.haunteddorm.game.engine.SoundSink
+import com.mgss.haunteddorm.game.engine.UpgradeAdvisor
+import com.mgss.haunteddorm.game.engine.UpgradeStatus
 import com.mgss.haunteddorm.game.model.BuildingCategory
 import com.mgss.haunteddorm.game.model.BuildingType
 import com.mgss.haunteddorm.game.model.GamePhase
@@ -124,6 +126,7 @@ fun GameScreen(
     var animTime by remember(matchKey) { mutableFloatStateOf(0f) }
     var selectedTile by remember(matchKey) { mutableStateOf<GridPos?>(null) }
     var inspector by remember(matchKey) { mutableStateOf<ActiveInspector?>(null) }
+    var upgradeDialogFeedback by remember(matchKey, inspector) { mutableStateOf<String?>(null) }
     var inspectedBuildType by remember(matchKey) { mutableStateOf(BuildingType.TURRET) }
     var watchedSurvivorId by remember(matchKey) { mutableStateOf(state.survivors.firstOrNull()?.id) }
     var showPauseDialog by remember(matchKey) { mutableStateOf(false) }
@@ -399,7 +402,8 @@ fun GameScreen(
                 animTimeSec = animTime,
                 previewRangeCenter = previewRange?.first,
                 previewRangeTiles = previewRange?.second ?: 0f,
-                watchedSurvivorId = watchedSurvivorId
+                watchedSurvivorId = watchedSurvivorId,
+                energyCostMult = bonuses.energyCostMultiplier
             )
         }
 
@@ -466,6 +470,30 @@ fun GameScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                             )
+                        }
+                    } else if (player != null && player.isAlive && player.isSleeping && playerRoom != null && !config.isSpectatorMode) {
+                        val upgradeHints = UpgradeAdvisor.summarizeRoomUpgradeable(
+                            room = playerRoom,
+                            coins = player.coins,
+                            energy = player.energy,
+                            energyMult = bonuses.energyCostMultiplier
+                        )
+                        if (upgradeHints.isNotEmpty()) {
+                            Surface(
+                                color = Color(0xD80D2B1B),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, DormTokens.SafeGreen.copy(alpha = 0.75f))
+                            ) {
+                                Text(
+                                    text = "⬆ 可升级：${upgradeHints.joinToString(" · ")}",
+                                    color = DormTokens.SafeGreen,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -663,22 +691,29 @@ fun GameScreen(
                 val room = state.roomById(active.roomId)
                 val owner = room?.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
                 if (room != null && owner != null && owner.isAlive) {
+                    val status = UpgradeAdvisor.checkBed(room, owner.coins, owner.energy)
                     UpgradeBedDialog(
                         room = room,
-                        coins = owner.coins.toInt(),
-                        energy = owner.energy.toInt(),
+                        status = status,
+                        feedbackText = upgradeDialogFeedback,
                         onUpgrade = {
                             if (engine.tryUpgradeBed(room.id)) {
                                 hudTick++
-                                if (room.bedLevel >= 12) {
+                                val after = UpgradeAdvisor.checkBed(room, owner.coins, owner.energy)
+                                if (!after.canUpgrade) {
                                     inspector = null
                                     selectedTile = null
+                                    upgradeDialogFeedback = null
+                                } else {
+                                    val curDef = GameBalanceConfig.bedDef(room.bedLevel)
+                                    upgradeDialogFeedback = "✓ 已升至 Lv.${room.bedLevel}（${curDef.name}）· 可继续升级"
                                 }
                             }
                         },
                         onDismiss = {
                             inspector = null
                             selectedTile = null
+                            upgradeDialogFeedback = null
                         }
                     )
                 }
@@ -688,25 +723,39 @@ fun GameScreen(
                 val room = state.roomById(active.roomId)
                 val owner = room?.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
                 if (room != null && owner != null && owner.isAlive) {
-                    UpgradeDoorDialog(
-                        room = room,
-                        coins = owner.coins.toInt(),
-                        energy = owner.energy.toInt(),
-                        doorMult = bonuses.doorHpMultiplier,
-                        onUpgrade = {
-                            if (engine.tryUpgradeDoor(room.id)) {
-                                hudTick++
-                                if (room.door.level >= 12) {
-                                    inspector = null
-                                    selectedTile = null
-                                }
-                            }
-                        },
-                        onDismiss = {
+                    if (room.door.isBroken) {
+                        LaunchedEffect(active) {
                             inspector = null
                             selectedTile = null
+                            upgradeDialogFeedback = null
                         }
-                    )
+                    } else {
+                        val status = UpgradeAdvisor.checkDoor(room, owner.coins, owner.energy)
+                        UpgradeDoorDialog(
+                            room = room,
+                            doorMult = bonuses.doorHpMultiplier,
+                            status = status,
+                            feedbackText = upgradeDialogFeedback,
+                            onUpgrade = {
+                                if (engine.tryUpgradeDoor(room.id)) {
+                                    hudTick++
+                                    val after = UpgradeAdvisor.checkDoor(room, owner.coins, owner.energy)
+                                    if (!after.canUpgrade) {
+                                        inspector = null
+                                        selectedTile = null
+                                        upgradeDialogFeedback = null
+                                    } else {
+                                        upgradeDialogFeedback = "✓ 已升至 Lv.${room.door.level}（已回满血）· 可继续升级"
+                                    }
+                                }
+                            },
+                            onDismiss = {
+                                inspector = null
+                                selectedTile = null
+                                upgradeDialogFeedback = null
+                            }
+                        )
+                    }
                 }
             }
 
@@ -715,18 +764,22 @@ fun GameScreen(
                 val owner = room?.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
                 val building = room?.buildingAt(active.pos)
                 if (room != null && owner != null && owner.isAlive && building != null) {
+                    val status = UpgradeAdvisor.checkBuilding(room, building, owner.coins, owner.energy, bonuses.energyCostMultiplier)
                     UpgradeBuildingDialog(
-                        room = room,
                         building = building,
-                        coins = owner.coins.toInt(),
-                        energy = owner.energy.toInt(),
                         energyMult = bonuses.energyCostMultiplier,
+                        status = status,
+                        feedbackText = upgradeDialogFeedback,
                         onUpgrade = {
                             if (engine.tryUpgradeBuilding(room.id, active.pos)) {
                                 hudTick++
-                                if (building.level >= building.type.maxLevel) {
+                                val after = UpgradeAdvisor.checkBuilding(room, building, owner.coins, owner.energy, bonuses.energyCostMultiplier)
+                                if (!after.canUpgrade) {
                                     inspector = null
                                     selectedTile = null
+                                    upgradeDialogFeedback = null
+                                } else {
+                                    upgradeDialogFeedback = "✓ 已升至 ${building.type.displayName} Lv.${building.level} · 可继续升级"
                                 }
                             }
                         },
@@ -734,12 +787,14 @@ fun GameScreen(
                             if (engine.trySellBuilding(room.id, active.pos)) {
                                 inspector = null
                                 selectedTile = null
+                                upgradeDialogFeedback = null
                                 hudTick++
                             }
                         },
                         onDismiss = {
                             inspector = null
                             selectedTile = null
+                            upgradeDialogFeedback = null
                         }
                     )
                 }
@@ -1483,18 +1538,54 @@ private fun ControlsHelpDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
+private fun UpgradeFeedbackBanner(text: String) {
+    Surface(
+        color = Color(0x284ADE80),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, DormTokens.SafeGreen.copy(alpha = 0.7f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = text,
+            color = DormTokens.SafeGreen,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun UpgradeBlockedHintPill(status: UpgradeStatus) {
+    val isMax = status is UpgradeStatus.MaxLevel
+    val accent = if (isMax) DormTokens.GoldYellow else DormTokens.DangerCrimson
+    Surface(
+        color = accent.copy(alpha = 0.14f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = status.reasonText(),
+            color = accent,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
+    }
+}
+
+@Composable
 private fun UpgradeBedDialog(
     room: RoomState,
-    coins: Int,
-    energy: Int,
+    status: UpgradeStatus,
+    feedbackText: String?,
     onUpgrade: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val cur = GameBalanceConfig.bedDef(room.bedLevel)
     val next = if (room.bedLevel < 12) GameBalanceConfig.bedDef(room.bedLevel + 1) else null
     val nextEnergy = next?.energyCost ?: 0
-    val doorOk = next == null || room.door.level >= next.requiredDoorLevel
-    val canAfford = next != null && doorOk && coins >= next.coinCost && energy >= nextEnergy
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -1504,21 +1595,27 @@ private fun UpgradeBedDialog(
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Text("${cur.name} (Lv.${room.bedLevel})", color = DormTokens.GoldYellow, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                if (feedbackText != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    UpgradeFeedbackBanner(feedbackText)
+                }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text("当前产出：${cur.coinPerSec} 金币/秒", color = DormTokens.TextPrimary, fontSize = 13.sp)
                 if (next != null) {
                     Text("下一级（${next.name}）：${next.coinPerSec} 金币/秒", color = DormTokens.SafeGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(6.dp))
-                    if (!doorOk) {
-                        Text("前置需求：需将宿舍门升至 Lv.${next.requiredDoorLevel}", color = DormTokens.DangerCrimson, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
                     Text(
                         text = "升级费用：${next.coinCost} 金币" + if (nextEnergy > 0) " + $nextEnergy 电力" else "",
                         color = DormTokens.GoldYellow,
                         fontSize = 13.sp
                     )
+                }
+                if (!status.canUpgrade) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    UpgradeBlockedHintPill(status)
                 } else {
-                    Text("已达最高圣光等级！", color = DormTokens.GoldYellow, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("升级完成且无法继续升级时将自动关闭", color = DormTokens.TextMuted, fontSize = 10.5.sp)
                 }
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(
@@ -1537,7 +1634,7 @@ private fun UpgradeBedDialog(
                     if (next != null) {
                         Button(
                             onClick = onUpgrade,
-                            enabled = canAfford,
+                            enabled = status.canUpgrade,
                             modifier = Modifier.weight(1f).height(44.dp),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp),
@@ -1555,16 +1652,15 @@ private fun UpgradeBedDialog(
 @Composable
 private fun UpgradeDoorDialog(
     room: RoomState,
-    coins: Int,
-    energy: Int,
     doorMult: Float,
+    status: UpgradeStatus,
+    feedbackText: String?,
     onUpgrade: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val cur = GameBalanceConfig.doorDef(room.door.level)
     val next = if (room.door.level < 12) GameBalanceConfig.doorDef(room.door.level + 1) else null
     val nextEnergy = next?.energyCost ?: 0
-    val canAfford = next != null && !room.door.isBroken && coins >= next.coinCost && energy >= nextEnergy
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -1574,6 +1670,10 @@ private fun UpgradeDoorDialog(
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Text("${cur.name} (Lv.${room.door.level})", color = DormTokens.EnergyCyan, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                if (feedbackText != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    UpgradeFeedbackBanner(feedbackText)
+                }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text("当前血量：${room.door.hp.toInt()} / ${room.door.maxHp.toInt()}", color = DormTokens.TextPrimary, fontSize = 13.sp)
                 if (next != null) {
@@ -1586,6 +1686,13 @@ private fun UpgradeDoorDialog(
                         color = DormTokens.GoldYellow,
                         fontSize = 13.sp
                     )
+                }
+                if (!status.canUpgrade) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    UpgradeBlockedHintPill(status)
+                } else {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("升级完成且无法继续升级时将自动关闭", color = DormTokens.TextMuted, fontSize = 10.5.sp)
                 }
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(
@@ -1604,7 +1711,7 @@ private fun UpgradeDoorDialog(
                     if (next != null) {
                         Button(
                             onClick = onUpgrade,
-                            enabled = canAfford,
+                            enabled = status.canUpgrade,
                             modifier = Modifier.weight(1f).height(44.dp),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp),
@@ -1646,21 +1753,16 @@ private fun buildingStatsSummary(type: BuildingType, level: Int): String {
 
 @Composable
 private fun UpgradeBuildingDialog(
-    room: RoomState,
     building: com.mgss.haunteddorm.game.model.BuildingInstance,
-    coins: Int,
-    energy: Int,
     energyMult: Float,
+    status: UpgradeStatus,
+    feedbackText: String?,
     onUpgrade: () -> Unit,
     onSell: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val canLevelUp = building.level < building.type.maxLevel
     val nextLv = building.level + 1
-    val (cCost, eCost) = if (canLevelUp) GameBalanceConfig.buildCost(building.type, nextLv, energyMult) else (0 to 0)
-    val consoleReq = if (canLevelUp && building.type == BuildingType.TURRET) GameBalanceConfig.turretDef(nextLv).requiredConsoleLevel else 0
-    val consoleOk = room.maxConsoleLevel() >= consoleReq
-    val canAfford = canLevelUp && consoleOk && coins >= cCost && energy >= eCost
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -1674,6 +1776,10 @@ private fun UpgradeBuildingDialog(
                     Spacer(modifier = Modifier.width(10.dp))
                     Text("${building.type.displayName} Lv.${building.level}", color = DormTokens.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                 }
+                if (feedbackText != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    UpgradeFeedbackBanner(feedbackText)
+                }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(building.type.shortDesc, color = DormTokens.TextSecondary, fontSize = 12.sp)
                 Spacer(modifier = Modifier.height(6.dp))
@@ -1683,13 +1789,14 @@ private fun UpgradeBuildingDialog(
                     Spacer(modifier = Modifier.height(3.dp))
                     Text("下一级：${buildingStatsSummary(building.type, nextLv)}", color = DormTokens.SafeGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(4.dp))
-                    if (!consoleOk) {
-                        Text("前置需求：需房间内有 Lv.$consoleReq 游戏机", color = DormTokens.DangerCrimson, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
                     Text("升级费用：${buildingCostLabel(building.type, nextLv, energyMult)}", color = DormTokens.GoldYellow, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                if (!status.canUpgrade) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    UpgradeBlockedHintPill(status)
                 } else {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text("该设施已达满级", color = DormTokens.SafeGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("升级完成且无法继续升级时将自动关闭", color = DormTokens.TextMuted, fontSize = 10.5.sp)
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -1710,7 +1817,7 @@ private fun UpgradeBuildingDialog(
                     if (canLevelUp) {
                         Button(
                             onClick = onUpgrade,
-                            enabled = canAfford,
+                            enabled = status.canUpgrade,
                             modifier = Modifier.weight(1f).height(44.dp),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp),

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.mgss.haunteddorm.R
 import com.mgss.haunteddorm.game.config.GameBalanceConfig
+import com.mgss.haunteddorm.game.engine.UpgradeAdvisor
 import com.mgss.haunteddorm.game.model.BuildingInstance
 import com.mgss.haunteddorm.game.model.BuildingType
 import com.mgss.haunteddorm.game.model.DoorSide
@@ -30,6 +31,7 @@ import com.mgss.haunteddorm.game.model.GameState
 import com.mgss.haunteddorm.game.model.GhostState
 import com.mgss.haunteddorm.game.model.GridPos
 import com.mgss.haunteddorm.game.model.RoomState
+import com.mgss.haunteddorm.game.model.SurvivorState
 import com.mgss.haunteddorm.game.model.TileType
 import com.mgss.haunteddorm.game.model.VisualEffectType
 import com.mgss.haunteddorm.ui.design.DormTokens
@@ -190,7 +192,8 @@ fun DrawScope.renderDormWorld(
     animTimeSec: Float,
     previewRangeCenter: GridPos? = null,
     previewRangeTiles: Float = 0f,
-    watchedSurvivorId: Int? = null
+    watchedSurvivorId: Int? = null,
+    energyCostMult: Float = 1f
 ) {
     val tile = camera.tilePx
     val ox = camera.offsetX
@@ -260,7 +263,8 @@ fun DrawScope.renderDormWorld(
             tile = tile,
             atlas = atlas,
             isPlayerRoom = room.id == watchedRoomId,
-            animTimeSec = animTimeSec
+            animTimeSec = animTimeSec,
+            energyCostMult = energyCostMult
         )
     }
 
@@ -529,7 +533,8 @@ private fun DrawScope.renderIrregularRoom(
     tile: Float,
     atlas: DormSpriteAtlas,
     isPlayerRoom: Boolean,
-    animTimeSec: Float
+    animTimeSec: Float,
+    energyCostMult: Float = 1f
 ) {
     val owner = room.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
     val isDead = owner != null && !owner.isAlive
@@ -614,13 +619,8 @@ private fun DrawScope.renderIrregularRoom(
             tile * 0.20f,
             if (isPlayerRoom) 0xFFFFD54F.toInt() else 0xFFE5E7EB.toInt()
         )
-        if (isPlayerRoom && room.bedLevel < 12) {
-            val nextBed = GameBalanceConfig.bedDef(room.bedLevel + 1)
-            val canUpBed = room.door.level >= nextBed.requiredDoorLevel &&
-                owner.coins >= nextBed.coinCost && owner.energy >= nextBed.energyCost
-            if (canUpBed) {
-                drawUpgradeBadge(bedCx + tile * 0.30f, bedCy - tile * 0.30f, tile)
-            }
+        if (isPlayerRoom && UpgradeAdvisor.checkBed(room, owner.coins, owner.energy).canUpgrade) {
+            drawUpgradeBadge(bedCx + tile * 0.30f, bedCy - tile * 0.30f, tile, animTimeSec)
         }
     } else if (owner == null) {
         drawCanvasLabel(
@@ -742,23 +742,23 @@ private fun DrawScope.renderIrregularRoom(
             }
             drawCanvasLabel("门L${door.level}", doorInsideCx, doorInsideCy + tile * 0.22f, tile * 0.19f, 0xFFF5F3FF.toInt())
 
-            if (isPlayerRoom && door.level < 12 && owner != null && owner.isAlive) {
-                val nextDoor = GameBalanceConfig.doorDef(door.level + 1)
-                if (owner.coins >= nextDoor.coinCost && owner.energy >= nextDoor.energyCost) {
-                    drawUpgradeBadge(doorInsideCx + tile * 0.26f, doorInsideCy - tile * 0.28f, tile)
-                }
+            if (isPlayerRoom && owner != null && owner.isAlive &&
+                UpgradeAdvisor.checkDoor(room, owner.coins, owner.energy).canUpgrade
+            ) {
+                drawUpgradeBadge(doorInsideCx + tile * 0.26f, doorInsideCy - tile * 0.28f, tile, animTimeSec)
             }
         }
     }
 
     // 5. 室内已建建筑
     for (b in room.buildings) {
-        renderBuilding(b, ox, oy, tile, atlas)
+        renderBuilding(b, room, owner, isPlayerRoom, energyCostMult, animTimeSec, ox, oy, tile, atlas)
     }
 }
 
-private fun DrawScope.drawUpgradeBadge(cx: Float, cy: Float, tile: Float) {
-    val r = (tile * 0.14f).coerceAtLeast(8f)
+private fun DrawScope.drawUpgradeBadge(cx: Float, cy: Float, tile: Float, animTimeSec: Float) {
+    val pulse = 0.92f + 0.12f * sin(animTimeSec * 5.5f)
+    val r = (tile * 0.14f).coerceAtLeast(8f) * pulse
     drawCircle(Color(0xFF4ADE80), radius = r, center = Offset(cx, cy))
     drawCircle(Color(0xFF062511), radius = r, center = Offset(cx, cy), style = Stroke(width = 2f))
     drawCanvasLabel("⬆", cx, cy + r * 0.42f, r * 1.15f, 0xFF062511.toInt())
@@ -766,6 +766,11 @@ private fun DrawScope.drawUpgradeBadge(cx: Float, cy: Float, tile: Float) {
 
 private fun DrawScope.renderBuilding(
     b: BuildingInstance,
+    room: RoomState,
+    owner: SurvivorState?,
+    isPlayerRoom: Boolean,
+    energyCostMult: Float,
+    animTimeSec: Float,
     ox: Float,
     oy: Float,
     tile: Float,
@@ -816,6 +821,11 @@ private fun DrawScope.renderBuilding(
     }
     if (b.disabledTimer > 0f) {
         drawCanvasLabel("⚡", cx, cy - tile * 0.2f, tile * 0.22f, 0xFF9C4DFF.toInt())
+    }
+    if (isPlayerRoom && owner != null && owner.isAlive && b.type.maxLevel > 1 &&
+        UpgradeAdvisor.checkBuilding(room, b, owner.coins, owner.energy, energyCostMult).canUpgrade
+    ) {
+        drawUpgradeBadge(cx + tile * 0.30f, cy - tile * 0.30f, tile, animTimeSec)
     }
 }
 
