@@ -56,9 +56,9 @@ private class RecordingSoundSink : SoundSink {
 class HorrorAudioAndUpgradeTest {
 
     @Test
-    fun soundCatalogCoversAll31Effects58SfxVariantsAnd3BgmTracks() {
+    fun soundCatalogCoversAll33Effects63SfxVariantsAnd3BgmTracks() {
         assertEquals(SoundEffect.entries.toSet(), SoundCatalog.specs.keys)
-        assertEquals(31, SoundEffect.entries.size)
+        assertEquals(33, SoundEffect.entries.size)
 
         val allResIds = mutableListOf<Int>()
         for (effect in SoundEffect.entries) {
@@ -68,8 +68,8 @@ class HorrorAudioAndUpgradeTest {
             assertTrue("Effect $effect priority must be in 1..3", spec.priority in 1..3)
             allResIds.addAll(spec.resIds)
         }
-        assertEquals(58, allResIds.size)
-        assertEquals("All 58 SFX resource IDs must be unique", 58, allResIds.toSet().size)
+        assertEquals(63, allResIds.size)
+        assertEquals("All 63 SFX resource IDs must be unique", 63, allResIds.toSet().size)
 
         val bgmIds = SoundCatalog.bgmResIds.values.toList() + SoundCatalog.dangerHeartbeatResId
         assertEquals(3, bgmIds.toSet().size)
@@ -83,10 +83,12 @@ class HorrorAudioAndUpgradeTest {
             SoundEffect.UPGRADE,
             SoundEffect.TURRET_FIRE,
             SoundEffect.DOOR_SCRATCH,
-            SoundEffect.GHOST_ROAR
+            SoundEffect.GHOST_ROAR,
+            SoundEffect.GHOST_ATTACK
         )) {
             assertEquals("$eff should have 3 variants", 3, SoundCatalog.specFor(eff).resIds.size)
         }
+        assertEquals(2, SoundCatalog.specFor(SoundEffect.GHOST_KILL_VOICE).resIds.size)
     }
 
     @Test

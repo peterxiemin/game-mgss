@@ -1,0 +1,152 @@
+{
+  "triage": {
+    "tier": "T3",
+    "reasons": [
+      "新增猛鬼攻击姿态精灵、三段式攻击动画状态与爪痕特效契约",
+      "扩展离线 DSP 攻击/击杀配音与音频目录（31->33 事件 / 58->63 变体）",
+      "涉及游戏主渲染 Canvas、G1 视觉基线与 L3 模拟器真机视觉比对"
+    ],
+    "facts": {
+      "contract_change": true,
+      "unresolved_decision": false,
+      "new_app": false,
+      "cross_boundary": false,
+      "ui": true
+    }
+  },
+  "tier_hint": "T3",
+  "change_kind": "feature",
+  "summary": "猛鬼攻击动作与配音",
+  "source": {
+    "kind": "local_dir",
+    "provider": "local",
+    "id": "peterxiemin/game-mgss",
+    "title": "猛鬼攻击动作与配音"
+  },
+  "spec_path": "docs/ghost-attack-animation/spec.md",
+  "spec_approved_blob": "db4f7bc88a22edc1a545ae8f8f6643e1a4b2d7cc",
+  "candidate_snapshot": "aa929434aa880bfa",
+  "scope_paths": [
+    "app/src/main/kotlin/com/mgss/haunteddorm/game/**",
+    "app/src/main/kotlin/com/mgss/haunteddorm/ui/**",
+    "app/src/main/res/**",
+    "app/src/test/kotlin/**",
+    "scripts/**",
+    "docs/ghost-attack-animation/**"
+  ],
+  "repos": [
+    {
+      "alias": "main",
+      "role": "write",
+      "commit": "b66684c75e24033f8ca5cd50e402d7a4e696edcb"
+    }
+  ],
+  "checks": [
+    {
+      "id": "AC-1",
+      "required_levels": ["L1", "L2"],
+      "covered_levels": ["L1", "L2"],
+      "carrier": "in_process",
+      "stage": "pre_merge",
+      "status": "passed",
+      "trust": "trusted_runner",
+      "result": "GhostAttackAnimator 三段式位姿曲线、MAX_LUNGE_TILES 限幅、狂暴/击杀强度梯度及眩晕/撤退/回血/死亡中断全绿（11/11）",
+      "evidence": [
+        "app/src/test/kotlin/com/mgss/haunteddorm/GhostAttackAnimationAndVoiceTest.kt",
+        "docs/ghost-attack-animation/verification.md"
+      ],
+      "evidence_commit": "b66684c75e24033f8ca5cd50e402d7a4e696edcb"
+    },
+    {
+      "id": "AC-2",
+      "required_levels": ["L1", "L2"],
+      "covered_levels": ["L1", "L2"],
+      "carrier": "in_process",
+      "stage": "pre_merge",
+      "status": "passed",
+      "trust": "trusted_runner",
+      "result": "人类/观战/猎梦者点门/摇杆顶门/破门击杀全模式联动 GHOST_CLAW_SLASH（含护盾青蓝态）与空间配音 GHOST_ATTACK/GHOST_KILL_VOICE，既有 33 项回归零改动通过",
+      "evidence": [
+        "app/src/test/kotlin/com/mgss/haunteddorm/GhostAttackAnimationAndVoiceTest.kt",
+        "app/src/test/kotlin/com/mgss/haunteddorm/GhostModeTest.kt",
+        "app/src/test/kotlin/com/mgss/haunteddorm/GameSimulationTest.kt",
+        "docs/ghost-attack-animation/verification.md"
+      ],
+      "evidence_commit": "b66684c75e24033f8ca5cd50e402d7a4e696edcb"
+    },
+    {
+      "id": "AC-3",
+      "required_levels": ["L1", "L2"],
+      "covered_levels": ["L1", "L2"],
+      "carrier": "in_process",
+      "stage": "pre_merge",
+      "status": "passed",
+      "trust": "trusted_runner",
+      "result": "离线生成 5 个 44.1kHz OGG 新配音（原有 61 个 OGG 零修改），Python 6/6 与 SoundCatalog 33事件/63变体/3BGM 8/8 全绿",
+      "evidence": [
+        "scripts/test_generate_horror_sfx.py",
+        "app/src/test/kotlin/com/mgss/haunteddorm/HorrorAudioAndUpgradeTest.kt",
+        "docs/ghost-attack-animation/verification.md"
+      ],
+      "evidence_commit": "b66684c75e24033f8ca5cd50e402d7a4e696edcb"
+    },
+    {
+      "id": "AC-4",
+      "required_levels": ["L1", "L2"],
+      "covered_levels": ["L1", "L2"],
+      "carrier": "in_process",
+      "stage": "pre_merge",
+      "status": "passed",
+      "trust": "trusted_runner",
+      "result": "./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon 全绿（52/52 单测通过，Lint 0 Errors，Debug APK 成功打包）",
+      "evidence": [
+        "docs/ghost-attack-animation/verification.md"
+      ],
+      "evidence_commit": "b66684c75e24033f8ca5cd50e402d7a4e696edcb"
+    },
+    {
+      "id": "AC-5",
+      "required_levels": ["L3"],
+      "covered_levels": ["L3"],
+      "carrier": "target_container",
+      "stage": "pre_merge",
+      "status": "passed",
+      "trust": "trusted_runner",
+      "result": "medium_phone 模拟器实测观战/经典及猎梦者模式猛鬼攻门前扑与猩红三道爪痕，HUD 与摇杆/技能栏无遮挡，logcat 零崩溃零 SoundPool 加载错误",
+      "evidence": [
+        "docs/ghost-attack-animation/verification.md",
+        "docs/ghost-attack-animation/actual/01_ghost_door_attack_normal_actual.png",
+        "docs/ghost-attack-animation/actual/02_ghost_door_attack_rage_actual.png"
+      ],
+      "visual_pairs": [
+        {
+          "label": "普通/AI 猛鬼攻门挥爪与门面爪痕（411x891dp / 1080x2400px）",
+          "viewport": "1080x2400",
+          "baseline_kind": "design",
+          "baseline": "docs/ghost-attack-animation/design/01_ghost_door_attack_normal.png",
+          "actual": "docs/ghost-attack-animation/actual/01_ghost_door_attack_normal_actual.png"
+        },
+        {
+          "label": "猎梦者模式猛鬼攻门挥爪与 HUD/摇杆/技能栏（411x891dp / 1080x2400px）",
+          "viewport": "1080x2400",
+          "baseline_kind": "design",
+          "baseline": "docs/ghost-attack-animation/design/02_ghost_door_attack_rage.png",
+          "actual": "docs/ghost-attack-animation/actual/02_ghost_door_attack_rage_actual.png"
+        }
+      ],
+      "evidence_commit": "b66684c75e24033f8ca5cd50e402d7a4e696edcb"
+    }
+  ],
+  "residual_risks": [
+    "headless 模拟器未接入真机扬声器外放试听，物理设备外放主观音量平衡需发版后真机复听确认（44.1kHz OGG 波形、RMS、空间混音与 SoundPool 加载均已验证无报错）",
+    "实际模拟器截图捕获了 Lv.4 AI 鬼与 Lv.1 猎梦者玩家鬼攻门挥爪态；猎梦者 Lv.3 狂暴态更高前扑幅度与颜色区分已由 L2 单测与 AI 狂暴运行验证"
+  ],
+  "independent_review": {
+    "status": "passed",
+    "rounds": 1,
+    "reviewer": "independent-readonly-research-subagent",
+    "permission": "readonly",
+    "reviewed_snapshot": "aa929434aa880bfa",
+    "reviewed_spec_blob": "db4f7bc88a22edc1a545ae8f8f6643e1a4b2d7cc"
+  }
+}

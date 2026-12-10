@@ -142,11 +142,20 @@ data class GhostStateData(
     var totalKills: Int = 0,
     var vx: Float = 0f,
     var vy: Float = 0f,
-    var facingLeft: Boolean = false
+    var facingLeft: Boolean = false,
+    var attackAnimTimer: Float = 0f,
+    var attackAnimDuration: Float = 0.34f,
+    var attackTargetX: Float = 0f,
+    var attackTargetY: Float = 0f,
+    var attackSwingSign: Float = 1f,
+    var attackIntensity: Float = 1f
 ) {
     val hpRatio: Float get() = if (maxHp > 0f) (hp / maxHp).coerceIn(0f, 1f) else 0f
     val xpRatio: Float get() = if (xpToNext > 0f) (xp / xpToNext).coerceIn(0f, 1f) else 0f
     val isRaging: Boolean get() = rageTimer > 0f
+    val isAttackAnimating: Boolean get() = attackAnimTimer > 0f && attackAnimDuration > 0f
+    val attackAnimProgress: Float
+        get() = if (isAttackAnimating) (1f - (attackAnimTimer / attackAnimDuration)).coerceIn(0f, 1f) else 0f
 }
 
 data class Projectile(
@@ -188,7 +197,8 @@ enum class VisualEffectType {
     TESLA_ARC,
     MINE_BLAST,
     HOLY_HEAL,
-    FOOTSTEP_DUST
+    FOOTSTEP_DUST,
+    GHOST_CLAW_SLASH
 }
 
 data class VisualEffect(

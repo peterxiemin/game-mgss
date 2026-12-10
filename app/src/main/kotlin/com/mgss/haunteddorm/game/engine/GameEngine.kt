@@ -199,11 +199,15 @@ class GameEngine(
     fun commandGhostRetreat(): Boolean {
         if (!canCommandPlayerGhost()) return false
         val g = state.ghost
-        if (g.state == GhostState.RETREATING || g.state == GhostState.HEALING) return true
+        if (g.state == GhostState.RETREATING || g.state == GhostState.HEALING) {
+            g.attackAnimTimer = 0f
+            return true
+        }
         val path = playerGhostPathTo(state.ghostSpawnPos) ?: return false
         if (g.state == GhostState.ATTACKING_DOOR) triggerTrapNetIfPresent(g.targetRoomId)
         g.lastRetreatedFromRoomId = g.targetRoomId
         setPlayerGhostAction(GhostState.RETREATING, roomId = null, path = path)
+        g.attackAnimTimer = 0f
         soundSink.playAt(SoundEffect.GHOST_RETREAT, g.x, g.y)
         if (g.rootTimer <= 0f) addAlert("返回祭坛回血 · 点门或推摇杆可中断", isDanger = false, duration = 2.8f)
         return true
@@ -846,6 +850,12 @@ class GameEngine(
 
     private fun updateGhost(dt: Float) {
         val g = state.ghost
+        if (g.attackAnimTimer > 0f) g.attackAnimTimer = max(0f, g.attackAnimTimer - dt)
+        if (g.stunTimer > 0f || g.state == GhostState.STUNNED || g.state == GhostState.RETREATING ||
+            g.state == GhostState.HEALING || g.state == GhostState.DEAD
+        ) {
+            g.attackAnimTimer = 0f
+        }
         if (g.state == GhostState.DEAD || g.state == GhostState.WAITING) return
 
         g.animPhase += dt * 4f
@@ -904,6 +914,7 @@ class GameEngine(
             g.attackDurationOnCurrentDoor = 0f
             g.path.clear()
             g.state = GhostState.RETREATING
+            g.attackAnimTimer = 0f
             soundSink.playAt(SoundEffect.GHOST_RETREAT, g.x, g.y)
             addAlert("猛鬼残血撤退回祭坛回血！", isDanger = false, duration = 2.8f)
         }
@@ -1024,7 +1035,7 @@ class GameEngine(
                 g.atkTimer -= dt
                 if (g.atkTimer <= 0f) {
                     g.atkTimer = effectiveInterval
-                    performGhostDoorAttack(room, owner)
+                    performGhostDoorAttack(room, owner, effectiveInterval)
                 }
             }
 
@@ -1204,10 +1215,43 @@ class GameEngine(
         return near
     }
 
-    private fun performGhostDoorAttack(room: RoomState, owner: SurvivorState) {
+    private fun triggerGhostAttackAnimation(
+        targetX: Float,
+        targetY: Float,
+        baseDuration: Float,
+        intensity: Float,
+        maxDurationCap: Float = Float.MAX_VALUE
+    ) {
+        val g = state.ghost
+        g.attackTargetX = targetX
+        g.attackTargetY = targetY
+        if (abs(targetX - g.x) > 0.05f) g.facingLeft = targetX < g.x
+        g.attackSwingSign = if (g.attackSwingSign >= 0f) -1f else 1f
+        val duration = min(baseDuration, maxDurationCap).coerceAtLeast(0.16f)
+        g.attackAnimDuration = duration
+        g.attackAnimTimer = duration
+        g.attackIntensity = intensity
+    }
+
+    private fun performGhostDoorAttack(
+        room: RoomState,
+        owner: SurvivorState,
+        effectiveIntervalSec: Float = state.ghost.atkInterval
+    ) {
         val g = state.ghost
         val door = room.door
+        val doorMidX = (door.insidePos.x + door.outsidePos.x) * 0.5f + 0.5f
+        val doorMidY = (door.insidePos.y + door.outsidePos.y) * 0.5f + 0.5f
+        val raging = g.isRaging
+        triggerGhostAttackAnimation(
+            doorMidX,
+            doorMidY,
+            if (raging) GhostAttackAnimator.RAGE_DURATION_SEC else GhostAttackAnimator.NORMAL_DURATION_SEC,
+            if (raging) 1.35f else 1f,
+            maxDurationCap = effectiveIntervalSec * 0.92f
+        )
         soundSink.playAt(SoundEffect.DOOR_SCRATCH, door.outsidePos.x + 0.5f, door.outsidePos.y + 0.5f)
+        soundSink.playAt(SoundEffect.GHOST_ATTACK, g.x, g.y, intensity = if (raging) 1f else 0.92f)
 
         door.hitFlashTimer = 0.18f
         door.shakeTimer = 0.22f
@@ -1271,6 +1315,26 @@ class GameEngine(
                 }
             }
         }
+
+        val slashLife = if (raging) 0.30f else 0.34f
+        state.effects.add(
+            VisualEffect(
+                id = nextId(),
+                type = VisualEffectType.GHOST_CLAW_SLASH,
+                x = doorMidX,
+                y = doorMidY,
+                targetX = doorMidX + g.attackSwingSign * 0.35f,
+                targetY = doorMidY,
+                radius = if (raging) 0.96f else 0.78f,
+                colorHex = when {
+                    door.shieldTimer > 0f -> 0xFF22D3EEL
+                    raging -> 0xFFFF1744L
+                    else -> 0xFFDC2626L
+                },
+                life = slashLife,
+                maxLife = slashLife
+            )
+        )
 
         if (door.shieldTimer <= 0f) {
             val dmg = g.atk * (if (g.isRaging) GameBalanceConfig.GHOST_RAGE_ATK_MULT else 1f)
@@ -1340,6 +1404,7 @@ class GameEngine(
 
     private fun stunGhost(seconds: Float) {
         val g = state.ghost
+        g.attackAnimTimer = 0f
         if (state.isGhostPlayerMode && g.state != GhostState.STUNNED) {
             ghostStateBeforeStun = g.state
             g.vx = 0f
@@ -1483,7 +1548,24 @@ class GameEngine(
         }
         val killXp = max(35f, GameBalanceConfig.ghostDef(state.ghost.level).xpToNext * 0.25f)
         grantGhostXp(rulesPolicy.computeGhostXpGain(killXp, state))
+        val duration = GhostAttackAnimator.KILL_DURATION_SEC
+        triggerGhostAttackAnimation(survivor.x, survivor.y, duration, 1.45f)
+        state.effects.add(
+            VisualEffect(
+                id = nextId(),
+                type = VisualEffectType.GHOST_CLAW_SLASH,
+                x = survivor.x,
+                y = survivor.y,
+                targetX = survivor.x + state.ghost.attackSwingSign * 0.35f,
+                targetY = survivor.y,
+                radius = 1.08f,
+                colorHex = 0xFFFF1744L,
+                life = duration,
+                maxLife = duration
+            )
+        )
         soundSink.playAt(SoundEffect.SURVIVOR_ELIMINATED, survivor.x, survivor.y)
+        soundSink.playAt(SoundEffect.GHOST_KILL_VOICE, survivor.x, survivor.y)
         addAlert("${survivor.name} 已被猛鬼淘汰！", isDanger = true, duration = 4.0f)
     }
 
@@ -1497,7 +1579,7 @@ class GameEngine(
             val dx = tx - g.x
             val dy = ty - g.y
             val dist = hypot(dx, dy)
-            if (state.isGhostPlayerMode && abs(dx) > 0.01f) g.facingLeft = dx < 0f
+            if (abs(dx) > 0.01f) g.facingLeft = dx < 0f
             if (dist <= budget) {
                 g.x = tx
                 g.y = ty
@@ -1737,6 +1819,7 @@ class GameEngine(
             spawnFloatingText(g.x + (random.nextFloat() - 0.5f) * 0.4f, g.y - 0.35f, "-${effectiveAmount.toInt()}", 0xFFFFD54FL)
         }
         if (g.hp <= 0f) {
+            g.attackAnimTimer = 0f
             g.state = GhostState.DEAD
             val killerLabel = sourceRoom?.label ?: "全宿舍"
             if (state.isGhostPlayerMode) {
@@ -1755,6 +1838,7 @@ class GameEngine(
         if (state.isGhostPlayerMode) {
             when {
                 state.ghost.hp <= 0f -> {
+                    state.ghost.attackAnimTimer = 0f
                     state.ghost.state = GhostState.DEAD
                     finishGhostMatch(won = false, reason = "猎梦者 Lv.${state.ghost.level} 已被击败！")
                 }
@@ -1770,6 +1854,7 @@ class GameEngine(
             return
         }
         if (state.ghost.hp <= 0f) {
+            state.ghost.attackAnimTimer = 0f
             state.phase = GamePhase.VICTORY
             if (state.victoryReason.isBlank()) {
                 state.victoryReason = "成功击杀 Lv.${state.ghost.level} 猛鬼！"
