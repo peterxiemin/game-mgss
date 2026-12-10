@@ -1,6 +1,7 @@
 package com.mgss.haunteddorm.game.config
 
 import android.content.Context
+import androidx.core.content.edit
 import com.mgss.haunteddorm.game.model.MetaBonuses
 import com.mgss.haunteddorm.game.model.PlayerRole
 
@@ -42,9 +43,9 @@ class InMemoryKeyValueStore : KeyValueStore {
 class SharedPrefsKeyValueStore(context: Context) : KeyValueStore {
     private val prefs = context.applicationContext.getSharedPreferences("mgss_meta_store", Context.MODE_PRIVATE)
     override fun getInt(key: String, defaultValue: Int): Int = prefs.getInt(key, defaultValue)
-    override fun putInt(key: String, value: Int) { prefs.edit().putInt(key, value).apply() }
+    override fun putInt(key: String, value: Int) { prefs.edit { putInt(key, value) } }
     override fun getString(key: String, defaultValue: String): String = prefs.getString(key, defaultValue) ?: defaultValue
-    override fun putString(key: String, value: String) { prefs.edit().putString(key, value).apply() }
+    override fun putString(key: String, value: String) { prefs.edit { putString(key, value) } }
 }
 
 /**

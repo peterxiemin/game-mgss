@@ -1,0 +1,342 @@
+{
+  "baseline_id": "v1.1.0-baseline",
+  "description": "《猛鬼宿舍》Android 原生版（Kotlin + Jetpack Compose + 60fps Canvas）功能、质量、性能与安全评估基线",
+  "scoring": {
+    "status_scores": {
+      "PASS": 100,
+      "WARN": 70,
+      "FAIL": 30
+    },
+    "grades": [
+      { "grade": "S", "min_score": 95 },
+      { "grade": "A", "min_score": 85 },
+      { "grade": "B", "min_score": 75 },
+      { "grade": "C", "min_score": 60 },
+      { "grade": "D", "min_score": 0 }
+    ]
+  },
+  "dimensions": {
+    "functionality": {
+      "label": "功能 (Functionality)",
+      "weight": 0.30
+    },
+    "quality": {
+      "label": "质量 (Quality)",
+      "weight": 0.25
+    },
+    "performance": {
+      "label": "性能 (Performance)",
+      "weight": 0.25
+    },
+    "security": {
+      "label": "安全 (Security)",
+      "weight": 0.20
+    }
+  },
+  "metrics": [
+    {
+      "id": "unit_test_pass_rate",
+      "dimension": "functionality",
+      "name": "Android JVM 单元测试通过率",
+      "unit": "%",
+      "type": "higher_is_better",
+      "pass_min": 100.0,
+      "warn_min": 95.0,
+      "description": "testDebugUnitTest 全部用例的通过百分比"
+    },
+    {
+      "id": "script_test_pass_rate",
+      "dimension": "functionality",
+      "name": "工具脚本单元测试通过率",
+      "unit": "%",
+      "type": "higher_is_better",
+      "pass_min": 100.0,
+      "warn_min": 95.0,
+      "description": "scripts/ 下 unittest 测试用例通过百分比"
+    },
+    {
+      "id": "headless_sim_zero_error_rate",
+      "dimension": "functionality",
+      "name": "多策略无头推演零异常/零 NaN 率",
+      "unit": "%",
+      "type": "higher_is_better",
+      "pass_min": 100.0,
+      "warn_min": 100.0,
+      "description": "跨策略组合批量无头模拟（28 局）零异常与零 NaN 比例"
+    },
+    {
+      "id": "classic_win_rate_pct",
+      "dimension": "functionality",
+      "name": "经典策略人类 AI 胜率",
+      "unit": "%",
+      "type": "range",
+      "pass_min": 25.0,
+      "pass_max": 80.0,
+      "warn_min": 10.0,
+      "warn_max": 95.0,
+      "description": "classic + classic_ghost + classic_rules 组合下平衡性胜率区间"
+    },
+    {
+      "id": "avg_match_duration_sec",
+      "dimension": "functionality",
+      "name": "无头对局平均时长",
+      "unit": "s",
+      "type": "range",
+      "pass_min": 60.0,
+      "pass_max": 340.0,
+      "warn_min": 45.0,
+      "warn_max": 360.0,
+      "description": "classic_rules 组合下平均对局时长（防过早秒杀或异常超时）"
+    },
+    {
+      "id": "strategy_differentiation_spread",
+      "dimension": "functionality",
+      "name": "可插拔策略差异分化度",
+      "unit": "%",
+      "type": "higher_is_better",
+      "pass_min": 5.0,
+      "warn_min": 0.0001,
+      "description": "不同策略组合之间最大胜率差或归一化经济/时长差异幅度，验证策略插拔有效"
+    },
+    {
+      "id": "lint_error_count",
+      "dimension": "quality",
+      "name": "Android Lint Error 数",
+      "unit": "个",
+      "type": "lower_is_better",
+      "pass_max": 0.0,
+      "warn_max": 0.0,
+      "description": "lintDebug 静态检查 Fatal/Error 数量"
+    },
+    {
+      "id": "lint_warning_count",
+      "dimension": "quality",
+      "name": "Android Lint Warning 数",
+      "unit": "个",
+      "type": "lower_is_better",
+      "pass_max": 10.0,
+      "warn_max": 30.0,
+      "description": "lintDebug 静态检查 Warning 数量"
+    },
+    {
+      "id": "core_engine_line_coverage_pct",
+      "dimension": "quality",
+      "name": "核心游戏层 (game/) 行覆盖率",
+      "unit": "%",
+      "type": "higher_is_better",
+      "pass_min": 70.0,
+      "warn_min": 50.0,
+      "description": "com/mgss/haunteddorm/game 包 JaCoCo 行覆盖率"
+    },
+    {
+      "id": "pure_layer_android_coupling",
+      "dimension": "quality",
+      "name": "纯逻辑层 Android UI 耦合数",
+      "unit": "处",
+      "type": "lower_is_better",
+      "pass_max": 0.0,
+      "warn_max": 0.0,
+      "description": "game/model, game/strategy, GameEngine, GridPathfinder, UpgradeAdvisor, GameBalanceConfig, DormMapTemplates 中 android./androidx. 导入次数"
+    },
+    {
+      "id": "max_kotlin_file_lines",
+      "dimension": "quality",
+      "name": "单文件最大代码行数",
+      "unit": "行",
+      "type": "lower_is_better",
+      "pass_max": 1000.0,
+      "warn_max": 1800.0,
+      "description": "app/src/main/kotlin 下单个 Kotlin 文件最大行数（可维护性预警）"
+    },
+    {
+      "id": "runtime_fatal_exceptions",
+      "dimension": "quality",
+      "name": "运行时致命异常数 (logcat)",
+      "unit": "次",
+      "type": "lower_is_better",
+      "pass_max": 0.0,
+      "warn_max": 0.0,
+      "description": "模拟器运行期间 AndroidRuntime:E FATAL EXCEPTION 次数"
+    },
+    {
+      "id": "engine_step_avg_ms",
+      "dimension": "performance",
+      "name": "GameEngine.step 平均耗时",
+      "unit": "ms",
+      "type": "lower_is_better",
+      "pass_max": 0.5,
+      "warn_max": 1.5,
+      "description": "满编战斗态单步 simulate(0.05s) 平均耗时"
+    },
+    {
+      "id": "engine_step_p99_ms",
+      "dimension": "performance",
+      "name": "GameEngine.step P99 耗时",
+      "unit": "ms",
+      "type": "lower_is_better",
+      "pass_max": 2.0,
+      "warn_max": 5.0,
+      "description": "满编战斗态单步 simulate(0.05s) P99 耗时"
+    },
+    {
+      "id": "pathfinder_avg_ms",
+      "dimension": "performance",
+      "name": "GridPathfinder 全图寻路平均耗时",
+      "unit": "ms",
+      "type": "lower_is_better",
+      "pass_max": 0.3,
+      "warn_max": 1.0,
+      "description": "16 间宿舍大地图单次 BFS 寻路平均耗时"
+    },
+    {
+      "id": "pathfinder_p99_ms",
+      "dimension": "performance",
+      "name": "GridPathfinder 全图寻路 P99 耗时",
+      "unit": "ms",
+      "type": "lower_is_better",
+      "pass_max": 1.0,
+      "warn_max": 3.0,
+      "description": "16 间宿舍大地图单次 BFS 寻路 P99 耗时"
+    },
+    {
+      "id": "debug_apk_size_mb",
+      "dimension": "performance",
+      "name": "Debug APK 包体积",
+      "unit": "MB",
+      "type": "lower_is_better",
+      "pass_max": 30.0,
+      "warn_max": 50.0,
+      "description": "app-debug.apk 文件总大小"
+    },
+    {
+      "id": "cold_start_ttid_ms",
+      "dimension": "performance",
+      "name": "冷启动首帧时间 (TTID)",
+      "unit": "ms",
+      "type": "lower_is_better",
+      "pass_max": 1500.0,
+      "warn_max": 2500.0,
+      "description": "am start -W -S 连续 3 次测量 TotalTime 中位数"
+    },
+    {
+      "id": "gfx_frame_p95_ms",
+      "dimension": "performance",
+      "name": "战斗态渲染帧耗时 P95",
+      "unit": "ms",
+      "type": "lower_is_better",
+      "pass_max": 16.67,
+      "warn_max": 33.33,
+      "description": "战斗态 dumpsys gfxinfo 95th percentile 帧耗时"
+    },
+    {
+      "id": "gfx_janky_pct",
+      "dimension": "performance",
+      "name": "战斗态掉帧率 (Janky Frames)",
+      "unit": "%",
+      "type": "lower_is_better",
+      "pass_max": 5.0,
+      "warn_max": 15.0,
+      "description": "战斗态 dumpsys gfxinfo Janky frames 百分比"
+    },
+    {
+      "id": "gfx_frozen_frames",
+      "dimension": "performance",
+      "name": "战斗态冻结帧数 (>700ms)",
+      "unit": "帧",
+      "type": "lower_is_better",
+      "pass_max": 0.0,
+      "warn_max": 2.0,
+      "description": "framestats 中总帧耗时 > 700ms 的帧数量"
+    },
+    {
+      "id": "mem_total_pss_mb",
+      "dimension": "performance",
+      "name": "战斗态内存 TOTAL PSS",
+      "unit": "MB",
+      "type": "lower_is_better",
+      "pass_max": 250.0,
+      "warn_max": 400.0,
+      "description": "dumpsys meminfo TOTAL PSS 占用"
+    },
+    {
+      "id": "mem_graphics_mb",
+      "dimension": "performance",
+      "name": "战斗态 Graphics 显存/贴图占用",
+      "unit": "MB",
+      "type": "lower_is_better",
+      "pass_max": 120.0,
+      "warn_max": 200.0,
+      "description": "dumpsys meminfo Graphics (GL/Gfx) 占用"
+    },
+    {
+      "id": "secret_leak_count",
+      "dimension": "security",
+      "name": "敏感密钥与凭证泄露数",
+      "unit": "处",
+      "type": "lower_is_better",
+      "pass_max": 0.0,
+      "warn_max": 0.0,
+      "description": "仓库受跟踪文件中意外提交的签名密钥、keystore/local.properties 或高危 Token/私钥数量"
+    },
+    {
+      "id": "insecure_network_and_tls_issues",
+      "dimension": "security",
+      "name": "不安全网络传输与 TLS 风险数",
+      "unit": "处",
+      "type": "lower_is_better",
+      "pass_max": 0.0,
+      "warn_max": 0.0,
+      "description": "明文 HTTP、usesCleartextTraffic=true、绕过证书/主机名校验及下载重定向未强制 HTTPS 的风险数"
+    },
+    {
+      "id": "apk_update_integrity_checks_pct",
+      "dimension": "security",
+      "name": "应用内更新 APK 完整性与来源校验率",
+      "unit": "%",
+      "type": "higher_is_better",
+      "pass_min": 100.0,
+      "warn_min": 50.0,
+      "description": "AppUpdater 四项安全控制（HTTPS 重定向校验、SHA-256 哈希校验、路径穿越与最小 FileProvider 暴露、安装权限与重定向上限）达成率"
+    },
+    {
+      "id": "manifest_security_hardening_issues",
+      "dimension": "security",
+      "name": "AndroidManifest 安全加固缺陷数",
+      "unit": "个",
+      "type": "lower_is_better",
+      "pass_max": 0.0,
+      "warn_max": 1.0,
+      "description": "allowBackup 备份约束、minSdk<28 明文禁用、非启动组件 exported 暴露与多余敏感权限声明缺陷数"
+    },
+    {
+      "id": "release_hardening_score_pct",
+      "dimension": "security",
+      "name": "Release 构建加固达标率",
+      "unit": "%",
+      "type": "higher_is_better",
+      "pass_min": 100.0,
+      "warn_min": 50.0,
+      "description": "Release 构建代码混淆裁剪 (isMinifyEnabled=true) 与外置签名密钥配置达成率"
+    },
+    {
+      "id": "lint_security_issues",
+      "dimension": "security",
+      "name": "Android Lint Security 类问题数",
+      "unit": "个",
+      "type": "lower_is_better",
+      "pass_max": 0.0,
+      "warn_max": 1.0,
+      "description": "lintDebug 中 category=Security 或已知安全类别的告警/错误总数"
+    },
+    {
+      "id": "unsafe_api_usage_count",
+      "dimension": "security",
+      "name": "高危 API 与弱加密模式使用数",
+      "unit": "处",
+      "type": "lower_is_better",
+      "pass_max": 0.0,
+      "warn_max": 1.0,
+      "description": "代码中高危文件权限、命令执行、WebView JS 注入、MD5/SHA-1/AES-ECB 弱加密或 Intent.parseUri 使用数"
+    }
+  ]
+}

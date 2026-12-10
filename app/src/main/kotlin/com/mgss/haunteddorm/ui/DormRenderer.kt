@@ -43,6 +43,8 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+private val altarGlowColors = listOf(DormTokens.DangerCrimson.copy(alpha = 0.45f), Color.Transparent)
+
 data class SurvivorSpriteFrames(
     val idle: ImageBitmap,
     val stepLeft: ImageBitmap,
@@ -239,25 +241,30 @@ fun DrawScope.renderDormWorld(
         }
     }
 
-    // 2. 顶部猛鬼刷新/回血祭坛法阵
+    // 2. 顶部猛鬼刷新/回血祭坛法阵（仅在视口范围内绘制）
     val altarX = ox + (state.ghostSpawnPos.x + 0.5f) * tile
     val altarY = oy + (state.ghostSpawnPos.y + 0.5f) * tile
     val pulse = 0.85f + 0.15f * sin(animTimeSec * 3.2f)
-    drawCircle(
-        brush = Brush.radialGradient(
-            listOf(DormTokens.DangerCrimson.copy(alpha = 0.45f), Color.Transparent),
+    val altarRadius = tile * 1.9f * pulse
+    if (altarX + altarRadius >= 0f && altarX - altarRadius <= size.width &&
+        altarY + altarRadius >= 0f && altarY - altarRadius <= size.height
+    ) {
+        drawCircle(
+            brush = Brush.radialGradient(
+                altarGlowColors,
+                center = Offset(altarX, altarY),
+                radius = altarRadius
+            ),
+            radius = altarRadius,
+            center = Offset(altarX, altarY)
+        )
+        drawCircle(
+            color = DormTokens.DangerCrimson.copy(alpha = 0.75f),
+            radius = tile * 0.9f,
             center = Offset(altarX, altarY),
-            radius = tile * 1.9f * pulse
-        ),
-        radius = tile * 1.9f * pulse,
-        center = Offset(altarX, altarY)
-    )
-    drawCircle(
-        color = DormTokens.DangerCrimson.copy(alpha = 0.75f),
-        radius = tile * 0.9f,
-        center = Offset(altarX, altarY),
-        style = Stroke(width = (tile * 0.06f).coerceAtLeast(2f))
-    )
+            style = Stroke(width = (tile * 0.06f).coerceAtLeast(2f))
+        )
+    }
 
     // 3. 逐间视口裁剪绘制 16 间异形多联骨牌宿舍
     for (room in state.rooms) {

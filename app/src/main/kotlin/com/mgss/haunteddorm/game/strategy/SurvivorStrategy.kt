@@ -84,9 +84,9 @@ class ClassicSurvivorStrategy : SurvivorStrategy {
 
     override fun decideAction(survivor: SurvivorState, room: RoomState, state: GameState): SurvivorAction {
         val underAttack = room.door.underAttackTimer > 0f
-        if (underAttack && room.door.hpRatio < 0.55f) {
+        if (underAttack && room.door.hpRatio < 0.42f) {
             if (canAffordDoor(survivor, room)) return SurvivorAction.UpgradeDoor
-            if (survivor.repairSkillCooldown <= 0f && room.door.hpRatio < 0.45f) {
+            if (survivor.repairSkillCooldown <= 0f && room.door.hpRatio < 0.35f) {
                 return SurvivorAction.UseRepairSkill
             }
         }
@@ -113,10 +113,27 @@ class ClassicSurvivorStrategy : SurvivorStrategy {
             pickBestEmptyTileNearDoor(room)?.let { return SurvivorAction.Build(BuildingType.TURRET, it) }
         }
 
-        // 电力前置：床达到 Lv3 即可补 1 台游戏机，Lv4 补第 2 台游戏机
+        // 核心经济与防线滚雪球：Bed Lv1~3 专心升床与前置门，Lv3 起补 1 座维修台，Lv4 起补游戏机并兼顾防线
+        if (room.bedLevel < 3) {
+            if (canAffordBed(survivor, room)) return SurvivorAction.UpgradeBed
+            val earlyNextBed = GameBalanceConfig.bedDef(room.bedLevel + 1)
+            if (room.door.level < earlyNextBed.requiredDoorLevel && canAffordDoor(survivor, room)) {
+                return SurvivorAction.UpgradeDoor
+            }
+            return SurvivorAction.None
+        }
+
+        // 维修台（床 Lv3 起建 1 座，Lv6 起最多 2 座）
+        val repairs = room.buildings.filter { it.type == BuildingType.REPAIR_STATION }
+        val targetRepairs = if (room.bedLevel >= 6) 2 else 1
+        if (repairs.size < targetRepairs && survivor.coins >= 64) {
+            pickBestEmptyTileFarFromDoor(room)?.let { return SurvivorAction.Build(BuildingType.REPAIR_STATION, it) }
+        }
+
+        // 电力前置：床达到 Lv4 补第 1 台游戏机，Lv6 补第 2 台游戏机
         val consoles = room.buildings.filter { it.type == BuildingType.GAME_CONSOLE }
-        val targetConsoles = if (room.bedLevel >= 4) 2 else 1
-        if (consoles.size < targetConsoles && room.bedLevel >= 3 && survivor.coins >= 200) {
+        val targetConsoles = if (room.bedLevel >= 6) 2 else 1
+        if (consoles.size < targetConsoles && room.bedLevel >= 4 && survivor.coins >= 200) {
             val empty = pickBestEmptyTileFarFromDoor(room)
             if (empty != null) return SurvivorAction.Build(BuildingType.GAME_CONSOLE, empty)
             if (consoles.isEmpty() && turrets.size > 1) {
@@ -124,15 +141,16 @@ class ClassicSurvivorStrategy : SurvivorStrategy {
             }
         }
 
-        // 维修台（最多 2 座）
-        val repairs = room.buildings.filter { it.type == BuildingType.REPAIR_STATION }
-        if (repairs.size < 2 && room.bedLevel >= 4 && survivor.coins >= 64) {
-            pickBestEmptyTileFarFromDoor(room)?.let { return SurvivorAction.Build(BuildingType.REPAIR_STATION, it) }
+        // 扩充基础炮台至 4 座（床 Lv5 起扩充）
+        if (room.bedLevel >= 5 && turrets.size < 4 && survivor.coins >= 8) {
+            pickBestEmptyTileNearDoor(room)?.let { return SurvivorAction.Build(BuildingType.TURRET, it) }
         }
 
-        // 矿机（中期补充经济，不卡首台游戏机）
+        // 中高阶阶段：Bed Lv5 以后平衡铺设黑科技与炮台，再滚动升更高阶床与门
+        // 矿机（床 Lv6 起补充 1~2 座）
         val mines = room.buildings.filter { it.type == BuildingType.COPPER_MINE }
-        if (mines.size < 2 && room.bedLevel >= 5 && consoles.isNotEmpty() && survivor.coins >= 128) {
+        val targetMines = if (room.bedLevel >= 7) 2 else 1
+        if (mines.size < targetMines && room.bedLevel >= 6 && consoles.isNotEmpty() && survivor.coins >= 128) {
             pickBestEmptyTileFarFromDoor(room)?.let { return SurvivorAction.Build(BuildingType.COPPER_MINE, it) }
         }
 
@@ -141,17 +159,19 @@ class ClassicSurvivorStrategy : SurvivorStrategy {
             turrets.minByOrNull { it.level }?.let { return SurvivorAction.SellBuilding(it.pos) }
         }
 
-        // 优先建造关键黑科技（先建性价比低耗电控场，再补高耗电大件）
+        val minTurret = turrets.minByOrNull { it.level }
+
+        // 床 Lv5 起按优先级补齐关键黑科技（保留高性价比控场与增产）
         val techPriority = listOf(
             BuildingType.GOLD_MAGNET,
+            BuildingType.ENERGY_SHIELD,
             BuildingType.FROST_TURRET,
             BuildingType.FRIDGE,
-            BuildingType.TRAP_NET,
+            BuildingType.TALISMAN_LAUNCHER,
             BuildingType.HOLY_WATER,
             BuildingType.TESLA_COIL,
+            BuildingType.TRAP_NET,
             BuildingType.THORNS,
-            BuildingType.ENERGY_SHIELD,
-            BuildingType.TALISMAN_LAUNCHER,
             BuildingType.ATM,
             BuildingType.BARBED_MINE,
             BuildingType.WATCH_TOWER,
@@ -159,28 +179,28 @@ class ClassicSurvivorStrategy : SurvivorStrategy {
             BuildingType.GUILLOTINE,
             BuildingType.PARTICLE_ACCELERATOR
         )
-        for (tech in techPriority) {
-            if (!room.hasTech(tech)) {
-                val cost = GameBalanceConfig.buildCost(tech, 1)
-                if (survivor.energy >= cost.second && survivor.coins >= cost.first) {
-                    val emptyTile = pickBestEmptyTileFarFromDoor(room)
-                    if (emptyTile != null) return SurvivorAction.Build(tech, emptyTile)
-                    if (turrets.size > 3) {
-                        turrets.minByOrNull { it.level }?.let { return SurvivorAction.SellBuilding(it.pos) }
+        if (room.bedLevel >= 5) {
+            for (tech in techPriority) {
+                if (!room.hasTech(tech)) {
+                    val cost = GameBalanceConfig.buildCost(tech, 1)
+                    if (survivor.energy >= cost.second && survivor.coins >= cost.first) {
+                        val emptyTile = pickBestEmptyTileFarFromDoor(room)
+                        if (emptyTile != null) return SurvivorAction.Build(tech, emptyTile)
+                        if (turrets.size > 3) {
+                            turrets.minByOrNull { it.level }?.let { return SurvivorAction.SellBuilding(it.pos) }
+                        }
                     }
                 }
             }
         }
 
-        // 平衡升级床与门
         if (canAffordBed(survivor, room)) return SurvivorAction.UpgradeBed
         val nextBed = if (room.bedLevel < 12) GameBalanceConfig.bedDef(room.bedLevel + 1) else null
         if (nextBed != null && room.door.level < nextBed.requiredDoorLevel && canAffordDoor(survivor, room)) {
             return SurvivorAction.UpgradeDoor
         }
 
-        // 扩充或升级炮台
-        val minTurret = turrets.minByOrNull { it.level }
+        // 后续补足炮台数量与炮台上限升级
         if (turrets.size < 6 && survivor.coins >= 8) {
             pickBestEmptyTileNearDoor(room)?.let { return SurvivorAction.Build(BuildingType.TURRET, it) }
         }
