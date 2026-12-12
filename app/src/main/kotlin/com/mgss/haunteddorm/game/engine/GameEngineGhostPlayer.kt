@@ -74,7 +74,6 @@ internal fun GameEngine.performCommandGhostRetreat(): Boolean {
     }
     val path = playerGhostPathTo(state.ghostSpawnPos) ?: return false
     if (g.state == GhostState.ATTACKING_DOOR) triggerTrapNetIfPresent(g.targetRoomId)
-    g.lastRetreatedFromRoomId = g.targetRoomId
     setPlayerGhostAction(GhostState.RETREATING, roomId = null, path = path)
     g.attackAnimTimer = 0f
     soundSink.playAt(SoundEffect.GHOST_RETREAT, g.x, g.y)
@@ -224,7 +223,6 @@ internal fun GameEngine.updateGhost(dt: Float) {
         ghostStrategy.shouldRetreat(g, state)
     ) {
         triggerTrapNetIfPresent(g.targetRoomId)
-        g.lastRetreatedFromRoomId = g.targetRoomId
         g.targetRoomId = null
         g.attackDurationOnCurrentDoor = 0f
         g.path.clear()
@@ -265,7 +263,7 @@ internal fun GameEngine.updateGhost(dt: Float) {
 
         GhostState.PATROLLING, GhostState.STUNNED -> {
             if (playerControlled) return
-            val chosen = ghostStrategy.chooseTargetRoom(g, state)
+            val chosen = ghostStrategy.chooseTargetRoom(g, state, random)
             if (chosen != null) {
                 g.targetRoomId = chosen
                 g.path.clear()
@@ -305,6 +303,11 @@ internal fun GameEngine.updateGhost(dt: Float) {
                 g.state = GhostState.ATTACKING_DOOR
                 if (!playerControlled || g.atkTimer <= 0f) g.atkTimer = 0.1f
                 g.attackDurationOnCurrentDoor = 0f
+                if (!playerControlled) {
+                    g.previousSiegeRoomId = g.lastSiegeRoomId
+                    g.lastSiegeRoomId = room.id
+                    g.siegeLimitSeconds = 12f + random.nextFloat() * 6f
+                }
                 if (owner.isPlayer) {
                     soundSink.play(SoundEffect.ALARM)
                     addAlert("警报：Lv.${g.level} 猛鬼正在进攻你的宿舍门！", isDanger = true, duration = 3.5f)
@@ -328,6 +331,18 @@ internal fun GameEngine.updateGhost(dt: Float) {
 
             room.door.underAttackTimer = 1.2f
             g.attackDurationOnCurrentDoor += dt
+
+            // 僵持时转移，但保留残门追击和最后一间宿舍的决战。
+            if (!playerControlled && g.attackDurationOnCurrentDoor >= g.siegeLimitSeconds &&
+                room.door.hpRatio > 0.45f && state.aliveSurvivorsCount() > 1
+            ) {
+                triggerTrapNetIfPresent(room.id)
+                g.targetRoomId = null
+                g.attackDurationOnCurrentDoor = 0f
+                g.attackAnimTimer = 0f
+                g.state = GhostState.PATROLLING
+                return
+            }
 
             // 主动技能释放（狂暴 / 震撼）+ 符咒弹射器反制
             val skill = if (playerControlled) null else ghostStrategy.decideSkill(g, room, state)

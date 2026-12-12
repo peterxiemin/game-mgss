@@ -1023,102 +1023,89 @@ def gen_trap_net() -> list[float]:
 # 5. 猛鬼挠门、破门、挥爪、咆哮、狂暴、震撼、撤退、警报、淘汰 (22 SFX)
 # ===========================================================================
 
+def _door_hit(seed: int, body: float, drag: float, breaking: bool = False) -> list[float]:
+    """Panel resonance, loose latch and irregular stick-slip claw noise."""
+    rng = random.Random(seed)
+    out = [0.0] * int(SAMPLE_RATE * (0.96 if breaking else 0.52))
+    panel = modal_strike(0.46, body, [
+        (1, 0.76, 17), (1.83, 0.58, 23), (3.12, 0.38, 32),
+        (5.71, 0.24, 45), (9.3, 0.18, 72),
+    ], rng, attack_ms=1)
+    mix_into(out, panel)
+    mix_into(out, panel, 0.048, 0.21)
+    for off in (0.017, 0.056, 0.098):
+        latch = modal_strike(0.16, rng.uniform(710, 820), [
+            (1, 0.18, 38), (2.32, 0.12, 42), (3.9, 0.08, 51),
+        ], rng)
+        mix_into(out, latch, off, math.exp(-off * 14))
+    for _ in range(42 if breaking else 22):
+        off = rng.random() ** 2 * (0.68 if breaking else drag)
+        freq = rng.uniform(560, 3200) * (1 - 0.5 * off)
+        grain = biquad_filter(make_noise(1900, rng), "bandpass", freq, q=2.4)
+        gain = rng.uniform(0.4, 1.3) * math.exp(-off * 2)
+        mix_into(out, [v * math.exp(-i / 390) for i, v in enumerate(grain)], off, gain)
+    if breaking:
+        mix_into(out, panel, drag, 0.92)
+        for _ in range(16):
+            off = rng.uniform(0.12, 0.71)
+            chips = modal_strike(0.16, rng.uniform(280, 1550), [(1, 0.3, 46), (2.7, 0.2, 60)], rng)
+            mix_into(out, chips, off, math.exp(-off * 3))
+    return finalize(add_hallway_reverb(soft_clip(out, 1.45), wet=0.42), 0.80, 1, 25)
+
+
 def gen_door_scratch_1() -> list[float]:
-    rng = random.Random(701)
-    dur = 0.34
-    n = int(SAMPLE_RATE * dur)
-    out = [0.0] * n
-    # Sharp claws raking wood/metal door + hollow door impact
-    raw_n = make_noise(n, rng)
-    scrape1 = svf_sweep(raw_n, "bandpass", 2900.0, 1450.0, q=4.0)
-    scrape2 = svf_sweep(raw_n, "bandpass", 5200.0, 2600.0, q=4.8)
-    sin_fn = math.sin
-    exp_fn = math.exp
-    for i in range(n):
-        t = i / n
-        env = sin_fn(math.pi * min(1.0, t / 0.85)) * exp_fn(-t * 2.4) if t < 0.85 else 0.0
-        rasp = 0.62 + 0.38 * sin_fn(TWO_PI * 52.0 * t)
-        out[i] = (scrape1[i] * 0.72 + scrape2[i] * 0.50) * env * rasp
-    mix_into(out, synth_pitch_sweep(0.15, 148.0, 48.0, amp=0.78, exp_decay=8.5, harm2=0.2), 0.0)
-    out = add_hallway_reverb(soft_clip(out, 1.65), wet=0.22, decay=0.34)
-    return finalize(out, target_peak=0.86, fade_in_ms=1.5, fade_out_ms=12.0)
+    return _door_hit(701, 124, 0.19)
 
 
 def gen_door_scratch_2() -> list[float]:
-    rng = random.Random(702)
-    dur = 0.34
-    n = int(SAMPLE_RATE * dur)
-    out = [0.0] * n
-    # Heavy double fist pounding + vibrating iron door frame rattle
-    for off, gain in [(0.0, 0.94), (0.145, 0.80)]:
-        mix_into(out, synth_pitch_sweep(0.15, 138.0, 42.0, amp=gain, exp_decay=8.2, harm2=0.25), off)
-        rattle = modal_strike(0.12, 340.0, [(1.0, 0.55, 18.0), (1.68, 0.42, 24.0), (2.72, 0.25, 32.0)], rng, attack_ms=0.8)
-        mix_into(out, rattle, off, gain * 0.52)
-        slap = biquad_filter(make_pink_noise(int(SAMPLE_RATE * 0.08), rng), "bandpass", 680.0, q=1.8)
-        mix_into(out, [s * math.exp(-i / (SAMPLE_RATE * 0.018)) for i, s in enumerate(slap)], off, gain * 0.65)
-    out = add_hallway_reverb(soft_clip(out, 1.75), wet=0.24, decay=0.35)
-    return finalize(out, target_peak=0.86, fade_in_ms=1.5, fade_out_ms=12.0)
+    return _door_hit(702, 109, 0.30)
 
 
 def gen_door_scratch_3() -> list[float]:
-    rng = random.Random(703)
-    dur = 0.34
-    n = int(SAMPLE_RATE * dur)
-    out = [0.0] * n
-    # Double savage claw rake + guttural door-side snarl
-    for off in (0.0, 0.12):
-        seg_n = int(SAMPLE_RATE * 0.11)
-        s = svf_sweep(make_noise(seg_n, rng), "bandpass", 4400.0, 1900.0, q=4.2)
-        mix_into(out, [x * math.sin(math.pi * i / seg_n) for i, x in enumerate(s)], off, 0.78)
-    snarl = soft_clip(synth_pitch_sweep(0.24, 122.0, 72.0, amp=0.58, exp_decay=4.0, harm2=0.55, harm3=0.35), 2.7)
-    mix_into(out, snarl, 0.03)
-    out = add_hallway_reverb(out, wet=0.22, decay=0.34)
-    return finalize(out, target_peak=0.86, fade_in_ms=1.5, fade_out_ms=12.0)
+    return _door_hit(703, 141, 0.24)
 
 
-def _gen_ghost_attack(seed: int, duration: float, pitch: float, tear_start: float) -> list[float]:
+def _growl(seed: int, duration: float, pitch: float, rise: float) -> list[float]:
+    """Uneven glottal pulses through a changing vocal tract, with breath and subharmonics."""
     rng = random.Random(seed)
     n = int(SAMPLE_RATE * duration)
-    voice = [0.0] * n
+    breath = make_noise(n, rng)
+    source = []
     phase = 0.0
+    jitter = 1.0
     for i in range(n):
         t = i / SAMPLE_RATE
-        pitch_hz = pitch * (1.17 - 0.52 * t / duration) + 9.0 * math.sin(TWO_PI * 23.0 * t)
-        phase += TWO_PI * pitch_hz / SAMPLE_RATE
-        growl = math.tanh(2.1 * (
-            math.sin(phase) + 0.48 * math.sin(phase * 2.0) + 0.36 * math.sin(phase * 0.5)
-        ))
-        envelope = min(1.0, t / 0.035) * math.exp(-max(0.0, t - 0.055) * 11.0)
-        voice[i] = envelope * (growl + rng.uniform(-0.28, 0.28))
-
-    throat = svf_sweep(voice, "bandpass", 560.0, 310.0, q=2.1)
-    mouth = svf_sweep(voice, "bandpass", 1250.0, 710.0, q=2.8)
-    rasp = biquad_filter(voice, "bandpass", 2430.0, q=2.4)
-    out = [0.23 * v + 0.75 * a + 0.50 * b + 0.28 * c for v, a, b, c in zip(voice, throat, mouth, rasp)]
-
-    # A short rise into the cut, with a second, narrower burst from the trailing claws.
-    air = make_noise(int(SAMPLE_RATE * 0.16), rng)
-    tear = svf_sweep(air, "bandpass", 5300.0, 1200.0, q=1.2)
-    for i in range(len(tear)):
+        u = t / duration
+        if i % 360 == 0:
+            jitter = rng.uniform(0.92, 1.08)
+        f0 = pitch * (1.05 + 0.36 * math.exp(-((t - rise) / rise) ** 2) - 0.44 * u)
+        phase += f0 * jitter / SAMPLE_RATE
+        pulse = max(0, math.sin(TWO_PI * phase)) ** 6
+        source.append(pulse * (1 if int(phase) % 2 else 0.56) + breath[i] * (0.07 + 0.22 * u))
+    out = [0.0] * n
+    for start, end, gain in [(510, 290, 1), (1140, 760, 0.68), (2450, 1850, 0.28)]:
+        opened = biquad_filter(source, "bandpass", start, q=4)
+        closed = biquad_filter(source, "bandpass", end, q=4)
+        for i in range(n):
+            u = i / n
+            out[i] += gain * ((1 - u) * opened[i] + u * closed[i])
+    for i in range(n):
         t = i / SAMPLE_RATE
-        cut = min(1.0, t / 0.008) * math.exp(-max(0.0, t - 0.008) * 38.0)
-        trailing = 0.36 * math.exp(-((t - 0.033) / 0.007) ** 2)
-        tear[i] *= cut + trailing
-    mix_into(out, tear, offset_sec=tear_start, gain=1.6)
-    out = add_hallway_reverb(soft_clip(out, 1.5), wet=0.22, decay=0.38)
-    return finalize(out, target_peak=0.88, fade_out_ms=22.0)
+        env = min(1, t / rise) * (1 - i / n) ** 1.4
+        out[i] *= env * (1 + 0.19 * math.sin(TWO_PI * 13 * t))
+    return finalize(add_hallway_reverb(soft_clip(out, 7), wet=0.52, decay=0.72), 0.76, 4, 30)
 
 
 def gen_ghost_attack_1() -> list[float]:
-    return _gen_ghost_attack(811, 0.34, 105.0, 0.075)
+    return _growl(811, 0.34, 105.0, 0.075)
 
 
 def gen_ghost_attack_2() -> list[float]:
-    return _gen_ghost_attack(812, 0.36, 86.0, 0.095)
+    return _growl(812, 0.36, 86.0, 0.095)
 
 
 def gen_ghost_attack_3() -> list[float]:
-    return _gen_ghost_attack(813, 0.33, 124.0, 0.062)
+    return _growl(813, 0.33, 124.0, 0.062)
 
 
 def _gen_ghost_kill_voice(seed: int, duration: float, pitch: float, cackle: bool) -> list[float]:
@@ -1163,123 +1150,23 @@ def gen_ghost_kill_voice_2() -> list[float]:
 
 
 def gen_door_break_1() -> list[float]:
-    rng = random.Random(711)
-    dur = 0.78
-    n = int(SAMPLE_RATE * dur)
-    out = [0.0] * n
-    # Violent wooden door shatter + flying splinters + banshee shriek
-    mix_into(out, synth_pitch_sweep(0.32, 175.0, 34.0, amp=0.98, exp_decay=4.8, harm2=0.32), 0.0)
-    crash = svf_sweep(make_pink_noise(n, rng), "lowpass", 4800.0, 420.0, q=1.1)
-    for i in range(n):
-        out[i] += crash[i] * math.exp(-(i / n) * 4.5) * 0.85
-    for off, f0 in [(0.03, 3400.0), (0.09, 2600.0), (0.17, 3900.0), (0.26, 2200.0)]:
-        spl = biquad_filter(make_noise(int(SAMPLE_RATE * 0.065), rng), "bandpass", f0, q=2.6)
-        mix_into(out, [x * math.exp(-i / (SAMPLE_RATE * 0.015)) for i, x in enumerate(spl)], off, 0.68)
-    screech = soft_clip(synth_pitch_sweep(0.46, 980.0, 390.0, amp=0.34, exp_decay=3.4, harm2=0.4), 2.1)
-    mix_into(out, screech, 0.08)
-    out = add_hallway_reverb(out, wet=0.34, decay=0.46)
-    return finalize(out, target_peak=0.88, fade_in_ms=2.0, fade_out_ms=20.0)
+    return _door_hit(711, 96, 0.115, breaking=True)
 
 
 def gen_door_break_2() -> list[float]:
-    rng = random.Random(712)
-    dur = 0.78
-    n = int(SAMPLE_RATE * dur)
-    out = [0.0] * n
-    # Iron door hinges ripping off + colossal slam + abyssal growl
-    wrench = soft_clip(synth_pitch_sweep(0.18, 620.0, 1140.0, amp=0.45, exp_decay=3.6, harm2=0.5), 2.3)
-    mix_into(out, wrench, 0.0)
-    mix_into(out, synth_pitch_sweep(0.36, 152.0, 32.0, amp=0.98, exp_decay=4.2, harm2=0.35), 0.10)
-    clang = modal_strike(0.42, 460.0, [(1.0, 0.55, 6.0), (1.73, 0.45, 7.5), (2.89, 0.32, 10.0), (4.12, 0.20, 14.0)], rng, attack_ms=1.0)
-    mix_into(out, clang, 0.10, 0.62)
-    growl = soft_clip(synth_pitch_sweep(0.46, 112.0, 58.0, amp=0.58, exp_decay=2.8, harm2=0.6, harm3=0.4), 2.9)
-    mix_into(out, growl, 0.18)
-    out = add_hallway_reverb(out, wet=0.34, decay=0.46)
-    return finalize(out, target_peak=0.88, fade_in_ms=2.0, fade_out_ms=20.0)
+    return _door_hit(712, 116, 0.17, breaking=True)
 
 
 def gen_ghost_roar_1() -> list[float]:
-    rng = random.Random(801)
-    dur = 0.92
-    n = int(SAMPLE_RATE * dur)
-    # Abyssal Dream-Hunter multi-formant roar (3 vocal formants + breathy rasp)
-    raw = [0.0] * n
-    p1 = p2 = p_sub = 0.0
-    sin_fn = math.sin
-    exp_fn = math.exp
-    uni = rng.uniform
-    for i in range(n):
-        t = i / n
-        f0 = 112.0 - 46.0 * (t ** 0.8) + 9.0 * sin_fn(TWO_PI * 18.0 * t)
-        p1 += TWO_PI * f0 / SAMPLE_RATE
-        p2 += TWO_PI * (f0 * 1.498) / SAMPLE_RATE
-        p_sub += TWO_PI * (f0 * 0.5) / SAMPLE_RATE
-        voice = (
-            sin_fn(p1)
-            + 0.60 * sin_fn(p1 * 2.0)
-            + 0.42 * sin_fn(p1 * 3.0)
-            + 0.28 * sin_fn(p1 * 4.0)
-            + 0.45 * sin_fn(p2)
-            + 0.55 * sin_fn(p_sub)
-        )
-        env = min(1.0, t / 0.09) * exp_fn(-max(0.0, t - 0.12) * 2.5)
-        raw[i] = (voice + uni(-0.30, 0.30)) * env
-    f1 = svf_sweep(raw, "bandpass", 420.0, 290.0, q=2.4)
-    f2 = svf_sweep(raw, "bandpass", 1050.0, 720.0, q=2.8)
-    f3 = biquad_filter(raw, "bandpass", 2450.0, q=3.2)
-    out = [0.72 * a + 0.58 * b + 0.28 * c + 0.24 * r for a, b, c, r in zip(f1, f2, f3, raw)]
-    out = add_hallway_reverb(soft_clip(out, 2.5), wet=0.36, decay=0.48)
-    return finalize(out, target_peak=0.88, fade_in_ms=4.0, fade_out_ms=24.0)
+    return _growl(721, 1.32, 98, 0.21)
 
 
 def gen_ghost_roar_2() -> list[float]:
-    rng = random.Random(802)
-    dur = 0.92
-    n = int(SAMPLE_RATE * dur)
-    # Spectral banshee wail descent with eerie minor-2nd clash + sub rumble
-    raw = [0.0] * n
-    p1 = p2 = p_sub = 0.0
-    sin_fn = math.sin
-    exp_fn = math.exp
-    uni = rng.uniform
-    for i in range(n):
-        t = i / n
-        f = 580.0 - 360.0 * (t ** 0.72) + 18.0 * sin_fn(TWO_PI * 14.0 * t)
-        p1 += TWO_PI * f / SAMPLE_RATE
-        p2 += TWO_PI * (f * 1.059) / SAMPLE_RATE
-        p_sub += TWO_PI * 62.0 / SAMPLE_RATE
-        env = min(1.0, t / 0.08) * exp_fn(-max(0.0, t - 0.11) * 2.6)
-        raw[i] = (
-            sin_fn(p1) + 0.85 * sin_fn(p2) + 0.35 * sin_fn(p1 * 2.0) + 0.48 * sin_fn(p_sub) + uni(-0.26, 0.26)
-        ) * env
-    shriek = svf_sweep(raw, "bandpass", 1550.0, 740.0, q=2.0)
-    out = [0.68 * s + 0.42 * r for s, r in zip(shriek, raw)]
-    out = add_hallway_reverb(soft_clip(out, 2.2), wet=0.38, decay=0.50)
-    return finalize(out, target_peak=0.88, fade_in_ms=4.0, fade_out_ms=24.0)
+    return _growl(722, 1.28, 78, 0.32)
 
 
 def gen_ghost_roar_3() -> list[float]:
-    rng = random.Random(803)
-    dur = 0.92
-    n = int(SAMPLE_RATE * dur)
-    # Guttural AM-fluttering monster snarl + chilling rising overtone
-    raw = [0.0] * n
-    p1 = p_over = 0.0
-    sin_fn = math.sin
-    exp_fn = math.exp
-    uni = rng.uniform
-    for i in range(n):
-        t = i / n
-        f0 = 84.0 + 28.0 * sin_fn(math.pi * t)
-        p1 += TWO_PI * f0 / SAMPLE_RATE
-        p_over += TWO_PI * (340.0 + 220.0 * t) / SAMPLE_RATE
-        flutter = 0.52 + 0.48 * sin_fn(TWO_PI * 36.0 * t)
-        env = min(1.0, t / 0.08) * exp_fn(-max(0.0, t - 0.15) * 2.4)
-        gravel = math.tanh((sin_fn(p1) + 0.65 * sin_fn(p1 * 2.0) + 0.35 * sin_fn(p1 * 3.0) + uni(-0.28, 0.28)) * 2.5)
-        raw[i] = (gravel * flutter + 0.28 * sin_fn(p_over)) * env
-    out = biquad_filter(raw, "lowpass", 2600.0)
-    out = add_hallway_reverb(out, wet=0.34, decay=0.46)
-    return finalize(out, target_peak=0.88, fade_in_ms=4.0, fade_out_ms=24.0)
+    return _growl(723, 1.16, 133, 0.14)
 
 
 def gen_ghost_rage_1() -> list[float]:
