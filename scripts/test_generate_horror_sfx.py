@@ -205,7 +205,7 @@ class HorrorSfxAssetsTest(unittest.TestCase):
             self.assertGreaterEqual(rms, 0.02, f"{key} too quiet: rms={rms}")
 
         for key in EXPECTED_SFX_FILES:
-            if key.startswith(("sfx_ghost_attack_", "sfx_ghost_kill_voice_")):
+            if key.startswith(("sfx_ghost_attack_", "sfx_ghost_kill_voice_", "sfx_door_", "sfx_ghost_roar_")):
                 with self.subTest(key=key):
                     generate = module.SFX_SPECS[key]
                     samples = generate()

@@ -436,7 +436,7 @@ object SoundCatalog {
         ),
         SoundEffect.DOOR_SCRATCH to SoundSpec(
             resIds = listOf(R.raw.sfx_door_scratch_1, R.raw.sfx_door_scratch_2, R.raw.sfx_door_scratch_3),
-            volume = 0.84f,
+            volume = 0.69f,
             minIntervalMs = 240L,
             pitchJitter = 0.05f,
             priority = 2,
@@ -445,7 +445,7 @@ object SoundCatalog {
         ),
         SoundEffect.GHOST_ATTACK to SoundSpec(
             resIds = listOf(R.raw.sfx_ghost_attack_1, R.raw.sfx_ghost_attack_2, R.raw.sfx_ghost_attack_3),
-            volume = 0.88f,
+            volume = 0.48f,
             minIntervalMs = 240L,
             pitchJitter = 0.06f,
             priority = 2,

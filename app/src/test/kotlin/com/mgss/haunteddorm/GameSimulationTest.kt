@@ -25,6 +25,51 @@ import kotlin.random.Random
 
 class GameSimulationTest {
 
+    @Test
+    fun stalledSiegeSwitchesRoomsButKeepsPressuringWeakDoors() {
+        for (strategy in listOf("classic_ghost", "weakest_hunter")) {
+            val config = MatchConfig(isSpectatorMode = true, ghostStrategyId = strategy)
+            val engine = GameEngine(config, random = Random(42))
+            val ghost = engine.state.ghost
+            for (step in 1..1200) {
+                engine.step(0.05f)
+                if (ghost.state == GhostState.ATTACKING_DOOR) break
+            }
+            val room = requireNotNull(engine.state.roomById(ghost.targetRoomId))
+            assertTrue(ghost.siegeLimitSeconds in 12f..18f)
+            ghost.attackDurationOnCurrentDoor = 19f
+            ghost.atkTimer = 1f
+            room.door.hp = room.door.maxHp * 0.2f
+            engine.step(0.05f)
+            assertEquals(GhostState.ATTACKING_DOOR, ghost.state)
+            room.door.hp = room.door.maxHp
+            engine.step(0.05f)
+            assertEquals(GhostState.PATROLLING, ghost.state)
+            engine.step(0.05f)
+            assertEquals(GhostState.MOVING_TO_DOOR, ghost.state)
+            assertTrue(room.id != ghost.targetRoomId)
+        }
+    }
+
+    @Test
+    fun firstSiegeVariesAcrossMatches() {
+        val targets = (0 until 120).map { seed ->
+            val engine = GameEngine(MatchConfig(isSpectatorMode = true), random = Random(seed))
+            val ghost = engine.state.ghost
+            for (step in 1..1200) {
+                engine.step(0.05f)
+                if (ghost.state == GhostState.ATTACKING_DOOR) break
+            }
+            assertEquals(GhostState.ATTACKING_DOOR, ghost.state)
+            requireNotNull(ghost.targetRoomId)
+        }
+        val counts = targets.groupingBy { it }.eachCount()
+        println("First siege distribution: $counts")
+        assertTrue(counts.size >= 5)
+        assertTrue(counts.values.max() < targets.size / 2)
+    }
+
+
     // =========================================================================
     // AC-1: 16 间异形宿舍地图连通性与数值表完整性
     // =========================================================================
