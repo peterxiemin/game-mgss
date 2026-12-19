@@ -1,6 +1,12 @@
 package com.mgss.haunteddorm.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -46,6 +52,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -86,12 +93,18 @@ internal data class PlayableCharacterDef(
 )
 
 internal val PLAYABLE_CHARACTERS = listOf(
-    PlayableCharacterDef(0, "学霸小绿", "小绿", R.drawable.sprite_survivor, DormTokens.SafeGreen),
-    PlayableCharacterDef(1, "双马尾", "双马尾", R.drawable.sprite_survivor_2, Color(0xFFC084FC)),
-    PlayableCharacterDef(2, "眼镜侠", "眼镜侠", R.drawable.sprite_survivor_3, DormTokens.GoldYellow)
+    PlayableCharacterDef(0, "学霸小绿", "小绿", R.drawable.lobby_hero_0, DormTokens.SafeGreen),
+    PlayableCharacterDef(1, "双马尾", "双马尾", R.drawable.lobby_hero_1, Color(0xFFC084FC)),
+    PlayableCharacterDef(2, "眼镜侠", "眼镜侠", R.drawable.lobby_hero_2, DormTokens.GoldYellow)
 )
 internal val GHOST_CHARACTER =
-    PlayableCharacterDef(3, "猎梦者", "猎梦者", R.drawable.sprite_ghost, DormTokens.DangerCrimson)
+    PlayableCharacterDef(3, "猎梦者", "猎梦者", R.drawable.lobby_hero_ghost, Color(0xFFFF4D6D))
+
+private val CoverGoldBright = Color(0xFFFFF4DE)
+private val CoverGoldMid = Color(0xFFE7C178)
+private val CoverGoldDeep = Color(0xFFAB7830)
+private val CoverGlassBg = Color(0xBA0B0814)
+private val CoverGlassBorder = Color(0x38FFFFFF)
 
 @Composable
 fun LobbyScreen(
@@ -104,6 +117,7 @@ fun LobbyScreen(
     var survivorStratId by remember { mutableStateOf(metaStore.selectedSurvivorStrategyId) }
     var ghostStratId by remember { mutableStateOf(metaStore.selectedGhostStrategyId) }
     var rulesPolicyId by remember { mutableStateOf(metaStore.selectedRulesPolicyId) }
+    var prefer3D by remember(metaStore) { mutableStateOf(metaStore.prefer3DMode) }
     var shopRefreshTick by remember { mutableIntStateOf(0) }
 
     var showShopDialog by remember { mutableStateOf(false) }
@@ -168,40 +182,63 @@ fun LobbyScreen(
     val ghostSelected = selectedRole == PlayerRole.GHOST
     val activeHero = if (ghostSelected) GHOST_CHARACTER else PLAYABLE_CHARACTERS[selectedAvatar]
 
+    val heroMotion = rememberInfiniteTransition(label = "lobbyHeroMotion")
+    val heroFloatY by heroMotion.animateFloat(
+        initialValue = -3f,
+        targetValue = 3f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "heroFloatY"
+    )
+    val ringPulse by heroMotion.animateFloat(
+        initialValue = 0.68f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ringPulse"
+    )
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DormTokens.NightBg)
+            .background(Color(0xFF06040B))
     ) {
-        // 1. 全屏午夜血月宿舍主视觉插画
+        // 1. 全屏 3D 渲染暗夜宿舍走廊主视觉（血月铁窗 · 猛鬼祭坛 · 门缝炮台）
         Image(
-            painter = painterResource(R.drawable.bg_lobby),
-            contentDescription = "午夜宿舍大厅背景",
+            painter = painterResource(R.drawable.lobby_bg_3d),
+            contentDescription = "3D 暗夜宿舍走廊封面",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
+        // 分段氛围暗角：顶部确保标题清晰，中部完整露出猛鬼与血月铁窗，底部压暗衬托英雄与操作区
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color(0xAA090612),
-                        0.22f to Color(0x22090612),
-                        0.58f to Color.Transparent,
-                        0.82f to Color(0xB8090612),
-                        1.0f to Color(0xEC07050E)
+                        0.0f to Color(0xC205030A),
+                        0.16f to Color(0x6605030A),
+                        0.30f to Color(0x0D05030A),
+                        0.52f to Color.Transparent,
+                        0.68f to Color(0x5A06040C),
+                        0.84f to Color(0xBC05030A),
+                        1.0f to Color(0xE8040208)
                     )
                 )
         )
 
-        // 2. 右侧悬浮游戏图标栏（蜜獾商店 / 策略配置 / AI 观战）
+        // 2. 右侧悬浮快捷功能栏（蜜獾商店 / 策略配置 / AI 观战）
         Column(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(end = 12.dp)
-                .offset(y = (-64).dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(end = 10.dp)
+                .offset(y = (-12).dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             val hasAffordableUpgrade = remember(coins, shopRefreshTick) {
@@ -214,7 +251,7 @@ fun LobbyScreen(
                 iconRes = R.drawable.icon_honey_badger,
                 label = "蜜獾商店",
                 subTag = "强化",
-                rimColor = DormTokens.GoldYellow,
+                rimColor = CoverGoldMid,
                 showRedDot = hasAffordableUpgrade,
                 onClick = {
                     soundSink.play(SoundEffect.UI_CLICK)
@@ -233,11 +270,12 @@ fun LobbyScreen(
                 }
             )
             LobbySideActionBadge(
-                iconRes = R.drawable.sprite_ghost,
+                iconRes = R.drawable.lobby_hero_ghost,
                 label = "AI 观战",
                 subTag = "倍速",
-                rimColor = DormTokens.GhostPurple,
+                rimColor = Color(0xFFFF4F6D),
                 showRedDot = false,
+                cropPortrait = true,
                 onClick = {
                     onStartMatch(
                         MatchConfig(
@@ -257,7 +295,7 @@ fun LobbyScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // 顶部资源条
@@ -270,19 +308,37 @@ fun LobbyScreen(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .padding(end = 8.dp),
-                    color = Color(0xC8141022),
+                    color = CoverGlassBg,
                     shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.2.dp, DormTokens.BorderAccent)
+                    border = BorderStroke(1.dp, CoverGlassBorder)
                 ) {
-                    Text(
-                        text = "经典 16 异形房 · 胜 ${metaStore.gamesWon}/${metaStore.gamesPlayed}",
-                        color = DormTokens.TextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            color = Color(0x3338BDF8),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.8.dp, DormTokens.EnergyCyan.copy(alpha = 0.8f))
+                        ) {
+                            Text(
+                                "3D",
+                                color = DormTokens.EnergyCyan,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                        Text(
+                            text = "经典 16 异形房 · 胜 ${metaStore.gamesWon}/${metaStore.gamesPlayed}",
+                            color = Color(0xFFE7E2F0),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -290,23 +346,23 @@ fun LobbyScreen(
                 ) {
                     Surface(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .clickable {
                                 soundSink.play(SoundEffect.UI_CLICK)
                                 showAudioDialog = true
                             },
-                        color = Color(0xD8171326),
+                        color = CoverGlassBg,
                         shape = CircleShape,
                         border = BorderStroke(
-                            1.3.dp,
-                            if (audioBadgeMuted) DormTokens.DangerCrimson.copy(alpha = 0.75f)
-                            else DormTokens.EnergyCyan.copy(alpha = 0.75f)
+                            1.1.dp,
+                            if (audioBadgeMuted) Color(0xFFFF4D6D).copy(alpha = 0.78f)
+                            else DormTokens.EnergyCyan.copy(alpha = 0.72f)
                         )
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Text(
                                 text = if (audioBadgeMuted) "🔇" else "🔊",
-                                fontSize = 15.sp
+                                fontSize = 14.sp
                             )
                         }
                     }
@@ -315,9 +371,9 @@ fun LobbyScreen(
                             soundSink.play(SoundEffect.UI_CLICK)
                             showShopDialog = true
                         },
-                        color = Color(0xD81B1424),
+                        color = CoverGlassBg,
                         shape = RoundedCornerShape(22.dp),
-                        border = BorderStroke(1.5.dp, DormTokens.GoldYellow.copy(alpha = 0.8f))
+                        border = BorderStroke(1.dp, CoverGoldMid.copy(alpha = 0.65f))
                     ) {
                         Row(
                             modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
@@ -326,14 +382,14 @@ fun LobbyScreen(
                             Image(
                                 painter = painterResource(R.drawable.icon_honey_badger),
                                 contentDescription = "蜜獾币",
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("蜜獾币 ", color = DormTokens.TextSecondary, fontSize = 11.sp, maxLines = 1, softWrap = false)
                             Text(
                                 text = coins.toString(),
-                                color = DormTokens.GoldYellow,
-                                fontSize = 15.sp,
+                                color = CoverGoldMid,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
                                 softWrap = false
@@ -343,58 +399,44 @@ fun LobbyScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // 木质铁皮灯笼牌匾标题
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(114.dp),
-                contentAlignment = Alignment.Center
+            // 暗黑写实 3D 浮雕金属标题组
+            Lobby3DTitleLockup()
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // 暗夜玻璃副标题徽章
+            Surface(
+                color = if (ghostSelected) Color(0xC2240A2E) else Color(0xB8180A14),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, if (ghostSelected) Color(0x90C084FC) else Color(0x78E63956))
             ) {
-                Image(
-                    painter = painterResource(R.drawable.ui_title_plaque),
-                    contentDescription = "猛鬼宿舍标题牌匾",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "猛 鬼 宿 舍",
-                        color = Color(0xFF1A0B08),
-                        fontSize = 31.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 3.sp,
-                        modifier = Modifier.offset(x = 2.dp, y = 2.5.dp)
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(if (ghostSelected) Color(0xFFC084FC) else Color(0xFFFF4D6D))
                     )
                     Text(
-                        text = "猛 鬼 宿 舍",
-                        style = TextStyle(
-                            brush = Brush.verticalGradient(
-                                listOf(Color(0xFFFFF8E1), Color(0xFFFFD54F), Color(0xFFFF8F00))
-                            ),
-                            fontSize = 31.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 3.sp,
-                            shadow = Shadow(color = Color(0xCC000000), offset = Offset(0f, 3f), blurRadius = 6f)
-                        )
+                        text = if (ghostSelected) "猎梦模式 · 亲自扮演猛鬼" else "暗夜立体夜宿 · 生存策略版",
+                        color = Color(0xFFF7E7EC),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.sp
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(if (ghostSelected) Color(0xFFC084FC) else Color(0xFFFF4D6D))
                     )
                 }
-            }
-
-            Surface(
-                modifier = Modifier.offset(y = (-8).dp),
-                color = Color(0xE07A1228),
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.dp, Color(0xFFFF8FA3))
-            ) {
-                Text(
-                    text = if (ghostSelected) "猎梦模式 · 亲自扮演猛鬼" else "躺平发育 · 策略可定制版",
-                    color = Color(0xFFFFE4E8),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
-                )
             }
 
             val hasUpdateReady = updateState is UpdateCheckState.UpdateAvailable ||
@@ -407,111 +449,142 @@ fun LobbyScreen(
                 is UpdateCheckState.Checking -> "v${BuildConfig.VERSION_NAME} · 检查更新中..."
                 else -> "v${BuildConfig.VERSION_NAME} · 检查更新"
             }
+            Spacer(modifier = Modifier.height(6.dp))
             Surface(
-                modifier = Modifier
-                    .offset(y = (-2).dp)
-                    .clickable {
-                        showUpdateDialog = true
-                        if (updateState is UpdateCheckState.Idle) {
-                            triggerManualCheck()
-                        }
-                    },
-                color = if (hasUpdateReady) Color(0xE0401222) else Color(0xC0141022),
-                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.clickable {
+                    showUpdateDialog = true
+                    if (updateState is UpdateCheckState.Idle) {
+                        triggerManualCheck()
+                    }
+                },
+                color = if (hasUpdateReady) Color(0xCC2C0B16) else Color(0x9E0D0A16),
+                shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(
-                    width = 1.dp,
-                    color = if (hasUpdateReady) DormTokens.GoldYellow else DormTokens.BorderAccent
+                    width = 0.9.dp,
+                    color = if (hasUpdateReady) CoverGoldMid.copy(alpha = 0.85f) else CoverGlassBorder
                 )
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (hasUpdateReady) {
                         Box(
                             modifier = Modifier
-                                .size(7.dp)
+                                .size(6.dp)
                                 .clip(CircleShape)
-                                .background(DormTokens.DangerCrimson)
+                                .background(Color(0xFFFF4F6D))
                         )
                     }
                     Text(
                         text = pillLabel,
                         color = when {
-                            hasUpdateReady -> DormTokens.GoldYellow
+                            hasUpdateReady -> CoverGoldMid
                             isCheckingUpdate -> DormTokens.EnergyCyan
                             else -> DormTokens.TextSecondary
                         },
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
 
+            // 留白呼吸窗：完整露出后方血月铁窗与高耸猛鬼
             Spacer(modifier = Modifier.weight(1f))
 
-            // 聚光灯角色展示台
+            // 前景 3D 英雄聚光展示台（略收紧高度以同时完整露出后方祭坛血晶与高耸猛鬼）
             Box(
-                modifier = Modifier.size(132.dp),
-                contentAlignment = Alignment.Center
+                modifier = Modifier
+                    .width(216.dp)
+                    .height(176.dp)
+                    .offset(y = 6.dp),
+                contentAlignment = Alignment.BottomCenter
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val centerBottom = Offset(center.x, size.height * 0.80f)
+                    val footY = size.height * 0.89f
+                    val glowCenter = Offset(center.x, footY)
                     drawOval(
                         brush = Brush.radialGradient(
-                            listOf(activeHero.ringColor.copy(alpha = 0.55f), Color.Transparent),
-                            center = centerBottom,
-                            radius = size.width * 0.48f
+                            listOf(
+                                activeHero.ringColor.copy(alpha = 0.42f * ringPulse),
+                                activeHero.ringColor.copy(alpha = 0.14f * ringPulse),
+                                Color.Transparent
+                            ),
+                            center = glowCenter,
+                            radius = size.width * 0.46f
                         ),
-                        topLeft = Offset(size.width * 0.08f, size.height * 0.64f),
-                        size = Size(size.width * 0.84f, size.height * 0.30f)
+                        topLeft = Offset(size.width * 0.04f, size.height * 0.74f),
+                        size = Size(size.width * 0.92f, size.height * 0.26f)
                     )
                     drawOval(
-                        color = activeHero.ringColor.copy(alpha = 0.85f),
-                        topLeft = Offset(size.width * 0.16f, size.height * 0.69f),
-                        size = Size(size.width * 0.68f, size.height * 0.20f),
-                        style = Stroke(width = 3f)
+                        color = activeHero.ringColor.copy(alpha = 0.36f * ringPulse),
+                        topLeft = Offset(size.width * 0.10f, size.height * 0.79f),
+                        size = Size(size.width * 0.80f, size.height * 0.18f),
+                        style = Stroke(width = 1.6f)
+                    )
+                    drawOval(
+                        color = activeHero.ringColor.copy(alpha = 0.90f * ringPulse),
+                        topLeft = Offset(size.width * 0.19f, size.height * 0.82f),
+                        size = Size(size.width * 0.62f, size.height * 0.12f),
+                        style = Stroke(width = 2.8f)
+                    )
+                    val beam = Path().apply {
+                        moveTo(size.width * 0.25f, footY)
+                        lineTo(size.width * 0.75f, footY)
+                        lineTo(size.width * 0.66f, size.height * 0.12f)
+                        lineTo(size.width * 0.34f, size.height * 0.12f)
+                        close()
+                    }
+                    drawPath(
+                        path = beam,
+                        brush = Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.65f to activeHero.ringColor.copy(alpha = 0.05f * ringPulse),
+                            1.0f to activeHero.ringColor.copy(alpha = 0.16f * ringPulse)
+                        )
                     )
                 }
                 Image(
                     painter = painterResource(activeHero.spriteRes),
                     contentDescription = activeHero.name,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .size(if (ghostSelected) 122.dp else 106.dp)
-                        .offset(y = (-10).dp)
+                        .size(if (ghostSelected) 172.dp else 164.dp)
+                        .offset(y = (-6 + heroFloatY).dp)
                 )
             }
 
             Surface(
-                color = if (ghostSelected) DormTokens.GhostSurface.copy(alpha = 0.9f) else Color(0xD8171326),
+                color = if (ghostSelected) DormTokens.GhostSurface.copy(alpha = 0.92f) else Color(0xCC0E0A18),
                 shape = RoundedCornerShape(DormTokens.RadiusLg),
-                border = BorderStroke(1.dp, activeHero.ringColor.copy(alpha = 0.85f))
+                border = BorderStroke(1.dp, activeHero.ringColor.copy(alpha = 0.75f))
             ) {
                 Text(
                     text = if (ghostSelected) "猎梦者 · 玩家操控" else activeHero.name,
                     color = if (ghostSelected) DormTokens.GhostAccent else activeHero.ringColor,
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
                     maxLines = 1,
                     softWrap = false,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 3.5.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // 角色选择栏
+            // 暗黑毛玻璃 3D 角色选择栏
             Surface(
                 modifier = Modifier.widthIn(max = 312.dp).fillMaxWidth(),
-                color = Color(0xCC141022),
+                color = CoverGlassBg,
                 shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, DormTokens.BorderAccent)
+                border = BorderStroke(1.dp, CoverGlassBorder)
             ) {
                 Row(
-                    modifier = Modifier.selectableGroup().padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.selectableGroup().padding(horizontal = 10.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PLAYABLE_CHARACTERS.forEach { hero ->
@@ -532,7 +605,7 @@ fun LobbyScreen(
                         )
                     }
                     LobbyAvatarChoiceSlot(
-                        drawableRes = R.drawable.sprite_ghost,
+                        drawableRes = R.drawable.lobby_hero_ghost,
                         label = GHOST_CHARACTER.shortName,
                         ringColor = GHOST_CHARACTER.ringColor,
                         selected = ghostSelected,
@@ -547,16 +620,55 @@ fun LobbyScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(7.dp))
 
-            // 3D 立体主按钮：开始躺平
+            // 默认渲染视角切换胶囊
+            Surface(
+                color = CoverGlassBg,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, CoverGlassBorder)
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 11.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text("默认渲染视角", color = DormTokens.TextSecondary, fontSize = 11.sp)
+                    listOf(true to "3D 立体视角", false to "2D 经典").forEach { (value, label) ->
+                        val selected = value == prefer3D
+                        Surface(
+                            onClick = {
+                                soundSink.play(SoundEffect.UI_CLICK)
+                                prefer3D = value
+                                metaStore.prefer3DMode = value
+                            },
+                            color = if (selected) Color(0xFF1F6E8C) else Color.Transparent,
+                            border = if (selected) BorderStroke(0.9.dp, DormTokens.EnergyCyan) else null,
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(
+                                label,
+                                color = if (selected) Color(0xFFEAFBFF) else DormTokens.TextSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // 暗黑绯红金属立体主按钮：开始躺平 / 开始狩猎
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF7B0C24))
-                    .border(1.5.dp, DormTokens.GoldYellow.copy(alpha = 0.85f), RoundedCornerShape(18.dp))
+                    .height(62.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (ghostSelected) Color(0xFF3E0A48) else Color(0xFF3E0512))
+                    .border(1.3.dp, CoverGoldMid.copy(alpha = 0.78f), RoundedCornerShape(16.dp))
                     .clickable {
                         onStartMatch(
                             MatchConfig(
@@ -573,12 +685,12 @@ fun LobbyScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = 6.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .padding(bottom = 5.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .background(
                             Brush.verticalGradient(
-                                if (ghostSelected) listOf(Color(0xFFB947F8), Color(0xFFD52476), Color(0xFF8F104D))
-                                else listOf(Color(0xFFFF5C7A), Color(0xFFE61E4D), Color(0xFFB81139))
+                                if (ghostSelected) listOf(Color(0xFFA032DB), Color(0xFF9F1B68), Color(0xFF5D0A3A))
+                                else listOf(Color(0xFFD62246), Color(0xFF9E1130), Color(0xFF68081F))
                             )
                         ),
                     contentAlignment = Alignment.Center
@@ -587,48 +699,52 @@ fun LobbyScreen(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .height(14.dp)
-                            .background(Color.White.copy(alpha = 0.16f))
+                            .height(10.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.White.copy(alpha = 0.22f), Color.Transparent)
+                                )
+                            )
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = if (ghostSelected) "开 始 狩 猎" else "开 始 躺 平",
                             style = TextStyle(
-                                color = Color.White,
+                                color = Color(0xFFFFF8EC),
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Black,
-                                letterSpacing = 4.sp,
-                                shadow = Shadow(color = Color(0xAA3B0210), offset = Offset(0f, 3f), blurRadius = 4f)
+                                letterSpacing = 5.sp,
+                                shadow = Shadow(color = Color(0xCC28020A), offset = Offset(0f, 3f), blurRadius = 5f)
                             )
                         )
                         Text(
                             text = if (ghostSelected) "猎梦模式 · 追杀 6 名 AI 舍友 · ${rulesPolicy.displayName}"
                             else "经典 6 人局 · 16 间异形宿舍 · ${rulesPolicy.displayName}",
-                            color = Color(0xFFFFD8DF),
-                            fontSize = 11.sp,
+                            color = Color(0xFFFAD3DA),
+                            fontSize = 10.5.sp,
                             textAlign = TextAlign.Center,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(horizontal = 6.dp)
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // 底部策略展示 + 观战快捷条
+            // 底部策略展示快捷条
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { showStrategyDialog = true },
-                color = Color(0xCC161226),
+                color = CoverGlassBg,
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, DormTokens.GhostPurple.copy(alpha = 0.65f))
+                border = BorderStroke(1.dp, Color(0x4DA78BFA))
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -637,17 +753,17 @@ fun LobbyScreen(
                         else "当前：${survivorStrat.displayName} vs ${ghostStrat.displayName}",
                         modifier = Modifier.weight(1f),
                         color = DormTokens.TextSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "配置策略 >",
+                        text = "配置策略 ›",
                         maxLines = 1,
                         softWrap = false,
-                        color = Color(0xFFDAB8FF),
-                        fontSize = 12.sp,
+                        color = Color(0xFFD8BFFF),
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -722,12 +838,78 @@ fun LobbyScreen(
 }
 
 @Composable
+private fun Lobby3DTitleLockup() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(82.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawRect(
+                brush = Brush.radialGradient(
+                    0.0f to Color(0x36E61E4D),
+                    0.48f to Color(0x14AB7830),
+                    1.0f to Color.Transparent,
+                    center = center,
+                    radius = size.width * 0.48f
+                )
+            )
+            listOf(size.height * 0.14f, size.height * 0.88f).forEach { lineY ->
+                val halfSpan = size.width * 0.34f
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        listOf(Color.Transparent, CoverGoldMid.copy(alpha = 0.82f), Color.Transparent),
+                        startX = center.x - halfSpan,
+                        endX = center.x + halfSpan
+                    ),
+                    start = Offset(center.x - halfSpan, lineY),
+                    end = Offset(center.x + halfSpan, lineY),
+                    strokeWidth = 2.2f
+                )
+                val diamond = Path().apply {
+                    moveTo(center.x, lineY - 5f)
+                    lineTo(center.x + 6f, lineY)
+                    lineTo(center.x, lineY + 5f)
+                    lineTo(center.x - 6f, lineY)
+                    close()
+                }
+                drawPath(diamond, color = Color(0xFFFF4D6D))
+            }
+        }
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = "猛 鬼 宿 舍",
+                color = Color(0xFF1F030A),
+                fontSize = 36.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 6.sp,
+                modifier = Modifier.offset(x = 2.dp, y = 3.dp)
+            )
+            Text(
+                text = "猛 鬼 宿 舍",
+                style = TextStyle(
+                    brush = Brush.verticalGradient(
+                        listOf(CoverGoldBright, CoverGoldMid, CoverGoldDeep)
+                    ),
+                    fontSize = 36.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 6.sp,
+                    shadow = Shadow(color = Color(0x99E61E4D), offset = Offset(0f, 0f), blurRadius = 18f)
+                )
+            )
+        }
+    }
+}
+
+@Composable
 internal fun LobbySideActionBadge(
     @DrawableRes iconRes: Int,
     label: String,
     subTag: String,
     rimColor: Color,
     showRedDot: Boolean,
+    cropPortrait: Boolean = false,
     onClick: () -> Unit
 ) {
     Column(
@@ -736,27 +918,28 @@ internal fun LobbySideActionBadge(
     ) {
         Box(contentAlignment = Alignment.TopEnd) {
             Surface(
-                modifier = Modifier.size(56.dp),
+                modifier = Modifier.size(52.dp),
                 shape = CircleShape,
-                color = Color(0xDA151122),
-                border = BorderStroke(2.dp, rimColor),
+                color = CoverGlassBg,
+                border = BorderStroke(1.6.dp, rimColor.copy(alpha = 0.88f)),
                 shadowElevation = 6.dp
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Image(
                         painter = painterResource(iconRes),
                         contentDescription = label,
-                        modifier = Modifier.size(40.dp)
+                        contentScale = if (cropPortrait) ContentScale.Crop else ContentScale.Fit,
+                        modifier = if (cropPortrait) Modifier.fillMaxSize().padding(3.dp) else Modifier.size(37.dp)
                     )
                 }
             }
             if (showRedDot) {
                 Box(
                     modifier = Modifier
-                        .size(12.dp)
+                        .size(11.dp)
                         .clip(CircleShape)
-                        .background(DormTokens.DangerCrimson)
-                        .border(1.5.dp, Color.White, CircleShape)
+                        .background(Color(0xFFFF405F))
+                        .border(1.4.dp, Color.White, CircleShape)
                 )
             } else {
                 Surface(
@@ -781,10 +964,10 @@ internal fun LobbySideActionBadge(
         Text(
             text = label,
             style = TextStyle(
-                color = DormTokens.TextPrimary,
-                fontSize = 11.sp,
+                color = Color(0xFFEAE5F2),
+                fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
-                shadow = Shadow(color = Color.Black, offset = Offset(0f, 2f), blurRadius = 4f)
+                shadow = Shadow(color = Color.Black, offset = Offset(0f, 2f), blurRadius = 5f)
             )
         )
     }
@@ -811,10 +994,15 @@ internal fun LobbyAvatarChoiceSlot(
                     .fillMaxWidth()
                     .aspectRatio(1f)
                     .clip(shape)
-                    .background(if (selected) ringColor.copy(alpha = 0.24f) else DormTokens.CardSurface)
+                    .background(
+                        Brush.verticalGradient(
+                            if (selected) listOf(ringColor.copy(alpha = 0.28f), Color(0xFF151020))
+                            else listOf(Color(0xFF1B1528), Color(0xFF0F0B18))
+                        )
+                    )
                     .border(
-                        width = if (selected) 2.5.dp else 1.dp,
-                        color = if (selected) ringColor else DormTokens.BorderAccent,
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) ringColor else ringColor.copy(alpha = 0.36f),
                         shape = shape
                     ),
                 contentAlignment = Alignment.Center
@@ -822,19 +1010,20 @@ internal fun LobbyAvatarChoiceSlot(
                 Image(
                     painter = painterResource(drawableRes),
                     contentDescription = null,
-                    modifier = Modifier.fillMaxSize(0.8f)
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().padding(3.dp)
                 )
             }
             if (tag != null) {
                 Surface(
                     modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp),
-                    color = DormTokens.DangerCrimson,
+                    color = Color(0xFFE61E4D),
                     shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, DormTokens.GoldYellow)
+                    border = BorderStroke(0.8.dp, CoverGoldMid)
                 ) {
                     Text(
                         text = tag,
-                        color = DormTokens.TextPrimary,
+                        color = Color(0xFFFFF8EC),
                         fontSize = 8.sp,
                         lineHeight = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -847,7 +1036,7 @@ internal fun LobbyAvatarChoiceSlot(
         Text(
             text = label,
             color = if (selected) ringColor else DormTokens.TextSecondary,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1
         )

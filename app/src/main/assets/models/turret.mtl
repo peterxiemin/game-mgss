@@ -1,0 +1,10 @@
+newmtl base_turret
+Kd 1.0000 1.0000 1.0000
+Ke 0.0000 0.0000 0.0000
+d 1.0000
+map_Kd turret_albedo.png
+newmtl head_turret
+Kd 1.0000 1.0000 1.0000
+Ke 0.0000 0.0000 0.0000
+d 1.0000
+map_Kd turret_albedo.png

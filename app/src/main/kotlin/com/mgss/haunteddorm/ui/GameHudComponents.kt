@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -42,8 +43,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
@@ -55,9 +59,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.mgss.haunteddorm.ui.gl3d.Camera3DController
 import com.mgss.haunteddorm.R
 import com.mgss.haunteddorm.game.config.GameBalanceConfig
 import com.mgss.haunteddorm.game.model.BuildingType
@@ -578,20 +584,26 @@ internal fun InteractiveMiniMap(
     tick: Int,
     state: GameState,
     camera: CameraController,
+    camera3d: Camera3DController? = null,
+    is3DMode: Boolean = false,
     onJump: (Float, Float) -> Unit
 ) {
+    var cachedRoomsSig by remember(state) { mutableIntStateOf(Int.MIN_VALUE) }
+    var cachedRoomsImage by remember(state) { mutableStateOf<ImageBitmap?>(null) }
+    val frustumPath = remember { Path() }
+
     Surface(
         color = Color(0xDC0F0C1A),
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.2.dp, DormTokens.BorderAccent),
         modifier = Modifier
             .size(width = 88.dp, height = 86.dp)
-            .pointerInput(state) {
+            .pointerInput(state, is3DMode, camera3d) {
                 detectTapGestures { pos ->
                     onJump(pos.x / size.width, pos.y / size.height)
                 }
             }
-            .pointerInput(state) {
+            .pointerInput(state, is3DMode, camera3d) {
                 detectDragGestures { change, _ ->
                     change.consume()
                     onJump(change.position.x / size.width, change.position.y / size.height)
@@ -606,24 +618,49 @@ internal fun InteractiveMiniMap(
             val player = state.player()
             val playerRoomId = player?.roomId
 
-            // 1. 实时绘制 16 间真实异形房间轮廓
+            // 1. 仅在房间归属、目标或存活状态变化时重绘静态房间图层
+            var sig = (playerRoomId ?: -1) * 31 + if (state.isGhostPlayerMode) state.ghost.targetRoomId ?: -1 else -1
             for (room in state.rooms) {
                 val owner = room.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
-                val color = when {
-                    owner != null && !owner.isAlive -> Color(0xFF5A1D2B)
-                    state.isGhostPlayerMode && room.id == state.ghost.targetRoomId -> DormTokens.DangerCrimson
-                    room.id == playerRoomId -> DormTokens.SafeGreen
-                    owner != null -> DormTokens.EnergyCyan.copy(alpha = 0.72f)
-                    else -> DormTokens.TextMuted.copy(alpha = 0.42f)
+                val code = when {
+                    owner != null && !owner.isAlive -> 3
+                    state.isGhostPlayerMode && room.id == state.ghost.targetRoomId -> 4
+                    room.id == playerRoomId -> 1
+                    owner != null -> 2
+                    else -> 0
                 }
-                for (tilePos in room.floorTiles) {
-                    drawRect(
-                        color = color,
-                        topLeft = Offset(tilePos.x * sx, tilePos.y * sy),
-                        size = Size(sx + 0.6f, sy + 0.6f)
-                    )
-                }
+                sig = sig * 31 + code
             }
+            var roomImg = cachedRoomsImage
+            if (roomImg == null || cachedRoomsSig != sig) {
+                val tileScale = 6
+                val bmp = android.graphics.Bitmap.createBitmap(
+                    state.mapWidth * tileScale, state.mapHeight * tileScale,
+                    android.graphics.Bitmap.Config.ARGB_8888
+                )
+                val canvas = android.graphics.Canvas(bmp)
+                val paint = android.graphics.Paint()
+                for (room in state.rooms) {
+                    val owner = room.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
+                    val color = when {
+                        owner != null && !owner.isAlive -> Color(0xFF5A1D2B)
+                        state.isGhostPlayerMode && room.id == state.ghost.targetRoomId -> DormTokens.DangerCrimson
+                        room.id == playerRoomId -> DormTokens.SafeGreen
+                        owner != null -> DormTokens.EnergyCyan.copy(alpha = 0.72f)
+                        else -> DormTokens.TextMuted.copy(alpha = 0.42f)
+                    }
+                    paint.color = color.toArgb()
+                    for (tilePos in room.floorTiles) {
+                        val l = tilePos.x * tileScale.toFloat()
+                        val t = tilePos.y * tileScale.toFloat()
+                        canvas.drawRect(l, t, l + tileScale + 0.5f, t + tileScale + 0.5f, paint)
+                    }
+                }
+                roomImg = bmp.asImageBitmap()
+                cachedRoomsImage = roomImg
+                cachedRoomsSig = sig
+            }
+            drawImage(roomImg, dstSize = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1)))
 
             // 1.5 找房阶段在小地图标注玩家当前位置（绿点白边）
             if (player != null && player.isAlive && !player.isSleeping) {
@@ -640,13 +677,22 @@ internal fun InteractiveMiniMap(
             }
 
             // 3. 白色当前视野框
-            val bounds = camera.visibleTileBounds()
-            drawRect(
-                color = Color.White.copy(alpha = 0.9f),
-                topLeft = Offset(bounds[0] * sx, bounds[1] * sy),
-                size = Size(bounds[2] * sx, bounds[3] * sy),
-                style = Stroke(width = 2f)
-            )
+            if (is3DMode && camera3d != null) {
+                val quad = camera3d.visibleGroundQuad()
+                frustumPath.reset()
+                frustumPath.moveTo(quad[0].first * sx, quad[0].second * sy)
+                for (i in 1 until quad.size) frustumPath.lineTo(quad[i].first * sx, quad[i].second * sy)
+                frustumPath.close()
+                drawPath(frustumPath, Color.White.copy(alpha = 0.9f), style = Stroke(width = 2f))
+            } else {
+                val bounds = camera.visibleTileBounds()
+                drawRect(
+                    color = Color.White.copy(alpha = 0.9f),
+                    topLeft = Offset(bounds[0] * sx, bounds[1] * sy),
+                    size = Size(bounds[2] * sx, bounds[3] * sy),
+                    style = Stroke(width = 2f)
+                )
+            }
         }
     }
 }
@@ -815,12 +861,14 @@ internal fun ControlsHelpDialog(ghostMode: Boolean, onDismiss: () -> Unit) {
                 val tips = if (ghostMode) listOf(
                     "🎯 点门狩猎" to "点有猎物的宿舍或房门，自动寻路、破门并淘汰舍友。",
                     "🕹 摇杆走位" to "摇杆、WASD 或方向键可接管移动，贴近房门松手即可攻门。",
+                    "3D 镜头" to "双指扭转或按 ⟲/⟳ 旋转，点低镜/俯视/高空换机位，点 3D/2D 切换渲染。",
                     "🔥 主动技能" to "Lv.3 狂暴，Lv.5 震撼。符咒可打断技能并眩晕 3 秒。",
                     "🩸 回祭坛" to "撤离战斗并回血，途中可点门或推摇杆再次出击。诱捕器可拦截撤退。",
                     "🗺 锁定鬼" to "跟随猛鬼。拖图或点小地图切换为自由视角。"
                 ) else listOf(
                     "🕹 方向移动" to "倒计时阶段控制角色寻找空宿舍",
-                    "🖐 拖动缩放" to "单指拖屏移动，＋/－或双指缩放",
+                    "🖐 拖动缩放" to "单指拖屏平移，双指捏合或用＋/－缩放",
+                    "3D 镜头" to "双指扭转或按 ⟲/⟳ 旋转，点低镜/俯视/高空换机位，点 3D/2D 切换渲染",
                     "🗺 小地图" to "点击/拖动小地图瞬移视角",
                     "🛏 上床防御" to "进空房点亮上床，再点地板建造",
                     "🔧 功能按钮" to "应急修门 / 回到自己房间 / 追踪猛鬼",

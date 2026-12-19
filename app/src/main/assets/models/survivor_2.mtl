@@ -1,0 +1,5 @@
+newmtl survivor_2_mat
+Kd 1.0000 1.0000 1.0000
+Ke 0.0000 0.0000 0.0000
+d 1.0000
+map_Kd survivor_2_albedo.png
