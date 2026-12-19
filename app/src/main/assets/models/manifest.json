@@ -1,0 +1,880 @@
+{
+  "schemaVersion": 3,
+  "artStyle": "Full 3D Stylized Low-Poly (30 Volumetric Multi-Material Meshes + Seamless Surface Textures)",
+  "generator": "Blender 5.3.0 scripts/build-3d-assets.py",
+  "coordinateSystem": "Right-Handed Y-Up (1 unit = 1 tile)",
+  "textures": {
+    "corridor": "textures/tex_corridor_tile.png",
+    "room_wood": "textures/tex_room_wood.png",
+    "dorm_wall": "textures/tex_dorm_wall.png",
+    "altar_rune": "textures/tex_altar_rune.png"
+  },
+  "baseMeshes": {
+    "ghost": {
+      "obj": "models/ghost.obj",
+      "mtl": "models/ghost.mtl",
+      "vertices": 983,
+      "triangles": 2190,
+      "bbox": {
+        "min": [
+          -0.319,
+          0.0,
+          -0.3272
+        ],
+        "max": [
+          0.3235,
+          1.2264,
+          0.3389
+        ]
+      }
+    },
+    "survivor_0": {
+      "obj": "models/survivor_0.obj",
+      "mtl": "models/survivor_0.mtl",
+      "vertices": 895,
+      "triangles": 1798,
+      "bbox": {
+        "min": [
+          -0.2338,
+          0.0,
+          -0.1675
+        ],
+        "max": [
+          0.2346,
+          0.9477,
+          0.1647
+        ]
+      }
+    },
+    "survivor_1": {
+      "obj": "models/survivor_1.obj",
+      "mtl": "models/survivor_1.mtl",
+      "vertices": 567,
+      "triangles": 1150,
+      "bbox": {
+        "min": [
+          -0.1549,
+          0.0,
+          -0.153
+        ],
+        "max": [
+          0.1549,
+          0.9269,
+          0.154
+        ]
+      }
+    },
+    "survivor_2": {
+      "obj": "models/survivor_2.obj",
+      "mtl": "models/survivor_2.mtl",
+      "vertices": 577,
+      "triangles": 1150,
+      "bbox": {
+        "min": [
+          -0.1981,
+          0.0,
+          -0.1383
+        ],
+        "max": [
+          0.1972,
+          0.9374,
+          0.1389
+        ]
+      }
+    },
+    "sleeper_0": {
+      "obj": "models/sleeper_0.obj",
+      "mtl": "models/sleeper_0.mtl",
+      "vertices": 342,
+      "triangles": 680,
+      "bbox": {
+        "min": [
+          -0.2816,
+          0.33,
+          -0.3966
+        ],
+        "max": [
+          0.2847,
+          0.6056,
+          0.3783
+        ]
+      }
+    },
+    "sleeper_1": {
+      "obj": "models/sleeper_1.obj",
+      "mtl": "models/sleeper_1.mtl",
+      "vertices": 342,
+      "triangles": 680,
+      "bbox": {
+        "min": [
+          -0.2651,
+          0.33,
+          -0.3944
+        ],
+        "max": [
+          0.2657,
+          0.6178,
+          0.3959
+        ]
+      }
+    },
+    "sleeper_2": {
+      "obj": "models/sleeper_2.obj",
+      "mtl": "models/sleeper_2.mtl",
+      "vertices": 340,
+      "triangles": 676,
+      "bbox": {
+        "min": [
+          -0.2675,
+          0.33,
+          -0.3994
+        ],
+        "max": [
+          0.2711,
+          0.6086,
+          0.3945
+        ]
+      }
+    },
+    "bed": {
+      "obj": "models/bed.obj",
+      "mtl": "models/bed.mtl",
+      "vertices": 659,
+      "triangles": 1498,
+      "bbox": {
+        "min": [
+          -0.3999,
+          0.0,
+          -0.459
+        ],
+        "max": [
+          0.3962,
+          0.6709,
+          0.4599
+        ]
+      }
+    },
+    "door_wood": {
+      "obj": "models/door_wood.obj",
+      "mtl": "models/door_wood.mtl",
+      "vertices": 684,
+      "triangles": 1400,
+      "bbox": {
+        "min": [
+          -0.5232,
+          0.0,
+          -0.116
+        ],
+        "max": [
+          0.525,
+          0.9706,
+          0.1116
+        ]
+      }
+    },
+    "door_iron": {
+      "obj": "models/door_iron.obj",
+      "mtl": "models/door_iron.mtl",
+      "vertices": 472,
+      "triangles": 1100,
+      "bbox": {
+        "min": [
+          -0.5229,
+          0.0,
+          -0.1191
+        ],
+        "max": [
+          0.5208,
+          0.966,
+          0.1232
+        ]
+      }
+    },
+    "altar": {
+      "obj": "models/altar.obj",
+      "mtl": "models/altar.mtl",
+      "vertices": 436,
+      "triangles": 944,
+      "bbox": {
+        "min": [
+          -0.6283,
+          0.0,
+          -0.6082
+        ],
+        "max": [
+          0.6277,
+          0.969,
+          0.6012
+        ]
+      }
+    },
+    "turret": {
+      "obj": "models/turret.obj",
+      "mtl": "models/turret.mtl",
+      "vertices": 702,
+      "triangles": 1400,
+      "bbox": {
+        "min": [
+          -0.2694,
+          0.0,
+          -0.2829
+        ],
+        "max": [
+          0.3036,
+          0.5272,
+          0.4347
+        ]
+      }
+    },
+    "game_console": {
+      "obj": "models/game_console.obj",
+      "mtl": "models/game_console.mtl",
+      "vertices": 246,
+      "triangles": 452,
+      "bbox": {
+        "min": [
+          -0.34,
+          -0.0,
+          -0.34
+        ],
+        "max": [
+          0.34,
+          0.79,
+          0.34
+        ]
+      }
+    },
+    "repair_station": {
+      "obj": "models/repair_station.obj",
+      "mtl": "models/repair_station.mtl",
+      "vertices": 154,
+      "triangles": 280,
+      "bbox": {
+        "min": [
+          -0.36,
+          -0.0,
+          -0.36
+        ],
+        "max": [
+          0.36,
+          0.63,
+          0.36
+        ]
+      }
+    },
+    "copper_mine": {
+      "obj": "models/copper_mine.obj",
+      "mtl": "models/copper_mine.mtl",
+      "vertices": 254,
+      "triangles": 472,
+      "bbox": {
+        "min": [
+          -0.37,
+          -0.0,
+          -0.37
+        ],
+        "max": [
+          0.37,
+          0.67,
+          0.37
+        ]
+      }
+    },
+    "tech_energy_shield": {
+      "obj": "models/tech_energy_shield.obj",
+      "mtl": "models/tech_energy_shield.mtl",
+      "vertices": 118,
+      "triangles": 216,
+      "bbox": {
+        "min": [
+          -0.3464,
+          -0.0,
+          -0.4
+        ],
+        "max": [
+          0.3464,
+          0.7,
+          0.4
+        ]
+      }
+    },
+    "tech_fridge": {
+      "obj": "models/tech_fridge.obj",
+      "mtl": "models/tech_fridge.mtl",
+      "vertices": 134,
+      "triangles": 244,
+      "bbox": {
+        "min": [
+          -0.32,
+          -0.0,
+          -0.32
+        ],
+        "max": [
+          0.32,
+          0.96,
+          0.32
+        ]
+      }
+    },
+    "tech_talisman": {
+      "obj": "models/tech_talisman.obj",
+      "mtl": "models/tech_talisman.mtl",
+      "vertices": 154,
+      "triangles": 284,
+      "bbox": {
+        "min": [
+          -0.38,
+          -0.0,
+          -0.38
+        ],
+        "max": [
+          0.38,
+          0.6153,
+          0.38
+        ]
+      }
+    },
+    "tech_atm": {
+      "obj": "models/tech_atm.obj",
+      "mtl": "models/tech_atm.mtl",
+      "vertices": 120,
+      "triangles": 220,
+      "bbox": {
+        "min": [
+          -0.32,
+          -0.0,
+          -0.32
+        ],
+        "max": [
+          0.32,
+          0.73,
+          0.32
+        ]
+      }
+    },
+    "tech_trap_net": {
+      "obj": "models/tech_trap_net.obj",
+      "mtl": "models/tech_trap_net.mtl",
+      "vertices": 144,
+      "triangles": 256,
+      "bbox": {
+        "min": [
+          -0.3804,
+          -0.0,
+          -0.4
+        ],
+        "max": [
+          0.3804,
+          0.3033,
+          0.4
+        ]
+      }
+    },
+    "tech_thorns": {
+      "obj": "models/tech_thorns.obj",
+      "mtl": "models/tech_thorns.mtl",
+      "vertices": 114,
+      "triangles": 188,
+      "bbox": {
+        "min": [
+          -0.36,
+          -0.0,
+          -0.36
+        ],
+        "max": [
+          0.36,
+          0.49,
+          0.36
+        ]
+      }
+    },
+    "tech_guillotine": {
+      "obj": "models/tech_guillotine.obj",
+      "mtl": "models/tech_guillotine.mtl",
+      "vertices": 144,
+      "triangles": 264,
+      "bbox": {
+        "min": [
+          -0.36,
+          -0.0,
+          -0.32
+        ],
+        "max": [
+          0.36,
+          0.885,
+          0.32
+        ]
+      }
+    },
+    "tech_watch_tower": {
+      "obj": "models/tech_watch_tower.obj",
+      "mtl": "models/tech_watch_tower.mtl",
+      "vertices": 142,
+      "triangles": 256,
+      "bbox": {
+        "min": [
+          -0.38,
+          -0.0,
+          -0.38
+        ],
+        "max": [
+          0.38,
+          0.8867,
+          0.38
+        ]
+      }
+    },
+    "tech_accelerator": {
+      "obj": "models/tech_accelerator.obj",
+      "mtl": "models/tech_accelerator.mtl",
+      "vertices": 218,
+      "triangles": 428,
+      "bbox": {
+        "min": [
+          -0.4,
+          -0.0,
+          -0.4
+        ],
+        "max": [
+          0.4,
+          0.6296,
+          0.4
+        ]
+      }
+    },
+    "tech_holy_water": {
+      "obj": "models/tech_holy_water.obj",
+      "mtl": "models/tech_holy_water.mtl",
+      "vertices": 158,
+      "triangles": 300,
+      "bbox": {
+        "min": [
+          -0.34,
+          -0.0,
+          -0.34
+        ],
+        "max": [
+          0.34,
+          0.74,
+          0.34
+        ]
+      }
+    },
+    "tech_frost_turret": {
+      "obj": "models/tech_frost_turret.obj",
+      "mtl": "models/tech_frost_turret.mtl",
+      "vertices": 102,
+      "triangles": 188,
+      "bbox": {
+        "min": [
+          -0.4,
+          -0.0,
+          -0.4
+        ],
+        "max": [
+          0.4,
+          0.64,
+          0.4
+        ]
+      }
+    },
+    "tech_tesla_coil": {
+      "obj": "models/tech_tesla_coil.obj",
+      "mtl": "models/tech_tesla_coil.mtl",
+      "vertices": 312,
+      "triangles": 612,
+      "bbox": {
+        "min": [
+          -0.38,
+          -0.0,
+          -0.38
+        ],
+        "max": [
+          0.38,
+          0.7377,
+          0.38
+        ]
+      }
+    },
+    "tech_gold_magnet": {
+      "obj": "models/tech_gold_magnet.obj",
+      "mtl": "models/tech_gold_magnet.mtl",
+      "vertices": 132,
+      "triangles": 244,
+      "bbox": {
+        "min": [
+          -0.3614,
+          -0.0,
+          -0.38
+        ],
+        "max": [
+          0.3614,
+          0.702,
+          0.38
+        ]
+      }
+    },
+    "tech_emp_jammer": {
+      "obj": "models/tech_emp_jammer.obj",
+      "mtl": "models/tech_emp_jammer.mtl",
+      "vertices": 218,
+      "triangles": 424,
+      "bbox": {
+        "min": [
+          -0.38,
+          -0.0,
+          -0.38
+        ],
+        "max": [
+          0.38,
+          0.795,
+          0.38
+        ]
+      }
+    },
+    "tech_barbed_mine": {
+      "obj": "models/tech_barbed_mine.obj",
+      "mtl": "models/tech_barbed_mine.mtl",
+      "vertices": 142,
+      "triangles": 252,
+      "bbox": {
+        "min": [
+          -0.3614,
+          -0.0,
+          -0.38
+        ],
+        "max": [
+          0.3614,
+          0.2972,
+          0.38
+        ]
+      }
+    }
+  },
+  "models": {
+    "ghost": {
+      "key": "ghost",
+      "displayName": "猎梦者猛鬼",
+      "category": "character",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/ghost.obj",
+      "overrideObj": null,
+      "scale": 1.22,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "survivor_0": {
+      "key": "survivor_0",
+      "displayName": "学霸小绿",
+      "category": "character",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/survivor_0.obj",
+      "overrideObj": null,
+      "scale": 1.0,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "survivor_1": {
+      "key": "survivor_1",
+      "displayName": "双马尾",
+      "category": "character",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/survivor_1.obj",
+      "overrideObj": null,
+      "scale": 1.0,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "survivor_2": {
+      "key": "survivor_2",
+      "displayName": "眼镜侠",
+      "category": "character",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/survivor_2.obj",
+      "overrideObj": null,
+      "scale": 1.0,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "bed": {
+      "key": "bed",
+      "displayName": "宿舍床",
+      "category": "core",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/bed.obj",
+      "overrideObj": null,
+      "scale": 0.98,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "door_wood": {
+      "key": "door_wood",
+      "displayName": "木质宿舍门",
+      "category": "core",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/door_wood.obj",
+      "overrideObj": null,
+      "scale": 0.96,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "door_iron": {
+      "key": "door_iron",
+      "displayName": "重装铁门",
+      "category": "core",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/door_iron.obj",
+      "overrideObj": null,
+      "scale": 0.96,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "altar": {
+      "key": "altar",
+      "displayName": "血色祭坛",
+      "category": "environment",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/altar.obj",
+      "overrideObj": null,
+      "scale": 1.0,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "turret": {
+      "key": "turret",
+      "displayName": "炮台",
+      "category": "basic",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/turret.obj",
+      "overrideObj": null,
+      "scale": 0.92,
+      "heightOffset": 0.0,
+      "rotatesToTarget": true
+    },
+    "game_console": {
+      "key": "game_console",
+      "displayName": "游戏机",
+      "category": "basic",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/game_console.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "repair_station": {
+      "key": "repair_station",
+      "displayName": "维修台",
+      "category": "basic",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/repair_station.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "copper_mine": {
+      "key": "copper_mine",
+      "displayName": "矿机",
+      "category": "basic",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/copper_mine.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "tech_energy_shield": {
+      "key": "tech_energy_shield",
+      "displayName": "能量罩",
+      "category": "tech",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/tech_energy_shield.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "tech_fridge": {
+      "key": "tech_fridge",
+      "displayName": "冰箱",
+      "category": "tech",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/tech_fridge.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "tech_talisman": {
+      "key": "tech_talisman",
+      "displayName": "符咒弹射器",
+      "category": "tech",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/tech_talisman.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "tech_atm": {
+      "key": "tech_atm",
+      "displayName": "取款机",
+      "category": "tech",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/tech_atm.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "tech_trap_net": {
+      "key": "tech_trap_net",
+      "displayName": "诱捕器",
+      "category": "tech",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/tech_trap_net.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "tech_thorns": {
+      "key": "tech_thorns",
+      "displayName": "倒刺",
+      "category": "tech",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/tech_thorns.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "tech_guillotine": {
+      "key": "tech_guillotine",
+      "displayName": "断头台",
+      "category": "tech",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/tech_guillotine.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "tech_watch_tower": {
+      "key": "tech_watch_tower",
+      "displayName": "瞭望台",
+      "category": "tech",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/tech_watch_tower.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "tech_accelerator": {
+      "key": "tech_accelerator",
+      "displayName": "粒子加速器",
+      "category": "tech",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/tech_accelerator.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "tech_holy_water": {
+      "key": "tech_holy_water",
+      "displayName": "圣水瓶",
+      "category": "tech",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/tech_holy_water.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "tech_frost_turret": {
+      "key": "tech_frost_turret",
+      "displayName": "寒冰塔",
+      "category": "tech",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/tech_frost_turret.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": true
+    },
+    "tech_tesla_coil": {
+      "key": "tech_tesla_coil",
+      "displayName": "电磁线圈",
+      "category": "tech",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/tech_tesla_coil.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "tech_gold_magnet": {
+      "key": "tech_gold_magnet",
+      "displayName": "聚宝盆",
+      "category": "tech",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/tech_gold_magnet.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "tech_emp_jammer": {
+      "key": "tech_emp_jammer",
+      "displayName": "干扰塔",
+      "category": "tech",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/tech_emp_jammer.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    },
+    "tech_barbed_mine": {
+      "key": "tech_barbed_mine",
+      "displayName": "震撼地雷",
+      "category": "tech",
+      "renderMode": "obj_mesh",
+      "spriteRes": null,
+      "meshObj": "models/tech_barbed_mine.obj",
+      "overrideObj": null,
+      "scale": 0.9,
+      "heightOffset": 0.0,
+      "rotatesToTarget": false
+    }
+  }
+}

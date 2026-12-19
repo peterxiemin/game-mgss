@@ -63,6 +63,7 @@ class MetaProgressStore(private val store: KeyValueStore) {
         private const val KEY_GHOST_STRAT = "ghost_strategy_id"
         private const val KEY_RULES_POLICY = "rules_policy_id"
         private const val KEY_MUTED = "sound_muted"
+        private const val KEY_PREFER_3D = "prefer_3d_mode"
         private const val KEY_BGM_ENABLED = "sound_bgm_enabled"
         private const val KEY_SFX_ENABLED = "sound_sfx_enabled"
         private const val KEY_BGM_VOLUME = "sound_bgm_volume"
@@ -115,6 +116,10 @@ class MetaProgressStore(private val store: KeyValueStore) {
     var isMuted: Boolean
         get() = store.getInt(KEY_MUTED, 0) == 1
         set(value) = store.putInt(KEY_MUTED, if (value) 1 else 0)
+
+    var prefer3DMode: Boolean
+        get() = store.getInt(KEY_PREFER_3D, 1) == 1
+        set(value) = store.putInt(KEY_PREFER_3D, if (value) 1 else 0)
 
     var isBgmEnabled: Boolean
         get() = store.getInt(KEY_BGM_ENABLED, 1) == 1
