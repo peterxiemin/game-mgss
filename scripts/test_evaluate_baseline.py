@@ -6,6 +6,7 @@ from pathlib import Path
 from scripts.evaluate_baseline import (
     MetricResult,
     compute_scores,
+    evaluate_gate_violations,
     evaluate_metric_status,
     find_node_center_by_keywords,
     find_spectator_button_center,
@@ -308,6 +309,44 @@ Flags,IntendedVsync,Vsync,OldestInputEvent,NewestInputEvent,HandleInputStart,Ani
             self.assertEqual(hardened["manifest_security_hardening_issues"], 0)
             self.assertEqual(hardened["release_hardening_score_pct"], 100.0)
             self.assertEqual(hardened["unsafe_api_usage_count"], 0)
+
+    def test_evaluate_gate_violations(self):
+        def mk(mid: str, status: str, val=None) -> MetricResult:
+            return MetricResult(
+                metric_id=mid,
+                dimension="functionality",
+                name=mid,
+                unit="",
+                value=val,
+                status=status,
+                score=100.0 if status == "PASS" else 70.0 if status == "WARN" else 30.0 if status == "FAIL" else None,
+                threshold_summary="t",
+                detail="",
+            )
+
+        rows = [
+            mk("unit_test_pass_rate", "PASS", 100.0),
+            mk("debug_apk_size_mb", "WARN", 34.1),
+            mk("classic_win_rate_pct", "FAIL", 100.0),
+            mk("gfx_frame_p95_ms", "SKIPPED"),
+            mk("engine_step_avg_ms", "SKIPPED"),
+        ]
+        blocking, waived = evaluate_gate_violations(
+            rows,
+            with_emulator=False,
+            allow_fail={"classic_win_rate_pct"},
+        )
+        self.assertEqual(len(waived), 1)
+        self.assertIn("classic_win_rate_pct", waived[0])
+        self.assertEqual(len(blocking), 1)
+        self.assertIn("engine_step_avg_ms", blocking[0])
+
+        blocking_emu, _ = evaluate_gate_violations(
+            [mk("gfx_frame_p95_ms", "SKIPPED")],
+            with_emulator=True,
+        )
+        self.assertEqual(len(blocking_emu), 1)
+        self.assertIn("gfx_frame_p95_ms", blocking_emu[0])
 
 
 if __name__ == "__main__":

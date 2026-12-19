@@ -1115,6 +1115,41 @@ def build_markdown_report(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+EMULATOR_ONLY_METRICS = frozenset(
+    {
+        "runtime_fatal_exceptions",
+        "cold_start_ttid_ms",
+        "gfx_frame_p95_ms",
+        "gfx_janky_pct",
+        "gfx_frozen_frames",
+        "mem_total_pss_mb",
+        "mem_graphics_mb",
+    }
+)
+
+
+def evaluate_gate_violations(
+    results: list[MetricResult],
+    *,
+    with_emulator: bool,
+    allow_fail: set[str] | None = None,
+) -> tuple[list[str], list[str]]:
+    """Return (blocking_violations, allowed_failures) for CI gating."""
+    allowed = allow_fail or set()
+    blocking: list[str] = []
+    waived: list[str] = []
+    for r in results:
+        if r.status == "FAIL":
+            if r.metric_id in allowed:
+                waived.append(f"{r.metric_id}={r.value}{r.unit} ({r.threshold_summary})")
+            else:
+                blocking.append(f"FAIL {r.metric_id}={r.value}{r.unit} ({r.threshold_summary})")
+        elif r.status == "SKIPPED":
+            if with_emulator or r.metric_id not in EMULATOR_ONLY_METRICS:
+                blocking.append(f"SKIPPED {r.metric_id} (required metric missing)")
+    return blocking, waived
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Evaluate game-mgss baseline metrics and tag results.")
     parser.add_argument("--baseline", default="docs/evaluation/baseline.json")
@@ -1125,7 +1160,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--device", default=None)
     parser.add_argument("--avd", default="medium_phone")
     parser.add_argument("--skip-build", action="store_true", default=False)
+    parser.add_argument("--gate", action="store_true", default=False, help="Exit non-zero on FAIL or missing required metrics")
+    parser.add_argument(
+        "--allow-fail",
+        action="append",
+        default=[],
+        help="Metric ID(s) allowed to remain FAIL during gate check (comma-separated or repeated)",
+    )
     args = parser.parse_args(argv)
+    allow_fail = {
+        mid.strip()
+        for raw in args.allow_fail
+        for mid in raw.split(",")
+        if mid.strip()
+    }
 
     repo_root = Path(__file__).resolve().parent.parent
     baseline_path = repo_root / args.baseline
@@ -1155,6 +1203,21 @@ def main(argv: list[str] | None = None) -> int:
     junit_summary = parse_junit_dir(repo_root / "app/build/test-results/testDebugUnitTest")
     perf_file = repo_root / "app/build/reports/evaluation/perf_metrics.json"
     balance_file = repo_root / "app/build/reports/evaluation/balance_metrics.json"
+    if not args.skip_build and (not perf_file.is_file() or not balance_file.is_file()):
+        print("[eval] Evaluation JSON missing after cached test task; re-running EvaluationBaselineTest ...", flush=True)
+        run_cmd(
+            [
+                "./gradlew",
+                ":app:testDebugUnitTest",
+                "--tests",
+                "com.mgss.haunteddorm.EvaluationBaselineTest",
+                "--rerun",
+                "--no-daemon",
+            ],
+            cwd=repo_root,
+            env=env,
+            timeout=300,
+        )
     perf_data = json.loads(perf_file.read_text(encoding="utf-8")) if perf_file.is_file() else {}
     balance_data = json.loads(balance_file.read_text(encoding="utf-8")) if balance_file.is_file() else {}
 
@@ -1268,6 +1331,23 @@ def main(argv: list[str] | None = None) -> int:
         f"Reports written to {args.out_md} & {args.out_json}",
         flush=True,
     )
+    if args.gate:
+        blocking, waived = evaluate_gate_violations(
+            results,
+            with_emulator=args.with_emulator,
+            allow_fail=allow_fail,
+        )
+        for item in waived:
+            print(f"[eval-gate] ALLOWED FAIL (tracked exception): {item}", flush=True)
+        if blocking:
+            print("[eval-gate] FAILED due to blocking metric violation(s):", flush=True)
+            for item in blocking:
+                print(f"  - {item}", flush=True)
+            return 1
+        print(
+            f"[eval-gate] PASSED ({len(waived)} tracked allow-fail exception(s)).",
+            flush=True,
+        )
     return 0
 
 

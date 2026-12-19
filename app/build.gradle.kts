@@ -122,6 +122,11 @@ kotlin {
   jvmToolchain(17)
 }
 
+tasks.withType<Test>().configureEach {
+  // Declare JSON output produced by EvaluationBaselineTest so Gradle cache restores it.
+  outputs.dir(layout.buildDirectory.dir("reports/evaluation"))
+}
+
 dependencies {
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)

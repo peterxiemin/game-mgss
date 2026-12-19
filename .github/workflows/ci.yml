@@ -38,7 +38,35 @@ jobs:
       - name: Run Python script tests
         run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
 
-      - name: Run Android unit tests and build Debug APK
+      - name: Run Android unit tests, coverage, lint, and build Debug APK
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug --no-daemon
+          ./gradlew testDebugUnitTest createDebugUnitTestCoverageReport lintDebug assembleDebug --no-daemon
+
+      - name: Run headless 4-dimension evaluation gate
+        run: |
+          python3 scripts/evaluate_baseline.py \
+            --no-emulator \
+            --skip-build \
+            --gate \
+            --allow-fail classic_win_rate_pct \
+            --out-json app/build/reports/evaluation/ci-baseline-report.json \
+            --out-md app/build/reports/evaluation/ci-baseline-report.md
+
+      - name: Publish evaluation report summary
+        if: always()
+        run: |
+          if [ -f app/build/reports/evaluation/ci-baseline-report.md ]; then
+            cat app/build/reports/evaluation/ci-baseline-report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload evaluation artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evaluation-reports
+          if-no-files-found: ignore
+          path: |
+            app/build/reports/evaluation/ci-baseline-report.md
+            app/build/reports/evaluation/ci-baseline-report.json
+            app/build/reports/lint-results-debug.html
