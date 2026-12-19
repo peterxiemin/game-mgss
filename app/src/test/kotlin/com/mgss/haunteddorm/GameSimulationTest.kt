@@ -6,6 +6,7 @@ import com.mgss.haunteddorm.game.config.HoneyBadgerUpgradeType
 import com.mgss.haunteddorm.game.config.InMemoryKeyValueStore
 import com.mgss.haunteddorm.game.config.MetaProgressStore
 import com.mgss.haunteddorm.game.engine.GameEngine
+import com.mgss.haunteddorm.game.engine.damageGhost
 import com.mgss.haunteddorm.game.engine.GridPathfinder
 import com.mgss.haunteddorm.game.model.BuildingType
 import com.mgss.haunteddorm.game.model.GamePhase
@@ -725,5 +726,81 @@ class GameSimulationTest {
         repeat(3) { engine.step(0.05f) }
         assertEquals(GamePhase.VICTORY, engine.state.phase)
         assertEquals(0, engine.state.rewardCoinsGranted)
+    }
+
+    @Test
+    fun ac5_ghostInBloodPoolCannotBeTargetedOrDamaged() {
+        val engine = GameEngine(MatchConfig(isSpectatorMode = false), random = Random(99))
+        val nearRoom = engine.state.rooms.minBy {
+            kotlin.math.hypot(
+                it.centerX - (engine.state.ghostSpawnPos.x + 0.5f),
+                it.centerY - (engine.state.ghostSpawnPos.y + 0.5f)
+            )
+        }
+        val player = engine.state.player()!!
+        nearRoom.ownerSurvivorId = player.id
+        nearRoom.door.isClosed = true
+        player.roomId = nearRoom.id
+        player.isSleeping = true
+        player.coins = 5000.0
+        player.energy = 1000.0
+        val tiles = nearRoom.buildableTiles()
+        assertTrue(engine.tryBuild(nearRoom.id, BuildingType.TURRET, tiles[0]))
+        assertTrue(engine.tryBuild(nearRoom.id, BuildingType.FROST_TURRET, tiles[1]))
+        assertTrue(engine.tryBuild(nearRoom.id, BuildingType.TESLA_COIL, tiles[2]))
+        assertTrue(engine.tryBuild(nearRoom.id, BuildingType.GUILLOTINE, tiles[3]))
+
+        engine.state.phase = GamePhase.PLAYING
+        val g = engine.state.ghost
+        g.x = engine.state.ghostSpawnPos.x + 0.5f
+        g.y = engine.state.ghostSpawnPos.y + 0.5f
+        g.hp = g.maxHp * 0.15f
+        g.state = GhostState.RETREATING
+        val hpBefore = g.hp
+
+        // Even an already-in-flight projectile arriving inside the blood pool deals zero damage.
+        engine.state.projectiles.add(
+            com.mgss.haunteddorm.game.model.Projectile(
+                id = 99999,
+                fromX = nearRoom.centerX,
+                fromY = nearRoom.centerY,
+                x = g.x,
+                y = g.y,
+                speed = 13f,
+                damage = 250f,
+                colorHex = 0xFF4ADE80L,
+                radius = 0.15f,
+                turretLevel = 5,
+                sourceRoomId = nearRoom.id
+            )
+        )
+        engine.step(0.05f)
+        assertTrue("Projectile reaching ghost in blood pool must dissipate", engine.state.projectiles.isEmpty())
+        assertTrue("Ghost inside blood pool must not take damage", g.hp >= hpBefore)
+        assertEquals(0, engine.state.effects.count { it.type == com.mgss.haunteddorm.game.model.VisualEffectType.TESLA_ARC || it.type == com.mgss.haunteddorm.game.model.VisualEffectType.GUILLOTINE_SLASH })
+
+        // Direct damageGhost call while HEALING must be ignored too.
+        val hpHealing = g.hp
+        g.state = GhostState.HEALING
+        engine.state.projectiles.add(
+            com.mgss.haunteddorm.game.model.Projectile(
+                id = 99998,
+                fromX = nearRoom.centerX,
+                fromY = nearRoom.centerY,
+                x = g.x,
+                y = g.y,
+                speed = 13f,
+                damage = 500f,
+                colorHex = 0xFFFF3B5CL,
+                radius = 0.15f,
+                turretLevel = 10,
+                sourceRoomId = nearRoom.id
+            )
+        )
+        engine.step(0.05f)
+        assertTrue("Ghost in HEALING blood pool must not take damage", g.hp >= hpHealing)
+        val hpDirect = g.hp
+        engine.damageGhost(500f, nearRoom, player, showPopup = true, isExecute = true)
+        assertEquals(hpDirect, g.hp, 0.001f)
     }
 }

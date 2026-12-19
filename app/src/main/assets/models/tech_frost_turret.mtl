@@ -1,42 +1,10 @@
-# Blender 5.3.0 MTL File: 'None'
-# www.blender.org
-
-newmtl head_ice_barrel
-Ns 722.500000
-Ka 1.000000 1.000000 1.000000
-Kd 0.2196 0.7412 0.9725
-Ks 0.500000 0.500000 0.500000
-Ke 0.2196 0.7412 0.9725
-Ni 1.500000
-d 1.0000
-illum 2
-
-newmtl head_ice_body
-Ns 608.399963
-Ka 0.300000 0.300000 0.300000
-Kd 0.7294 0.9020 0.9922
-Ks 0.500000 0.500000 0.500000
+newmtl base_frost_turret
+Kd 1.0000 1.0000 1.0000
 Ke 0.0000 0.0000 0.0000
-Ni 1.500000
 d 1.0000
-illum 3
-
-newmtl ice_base
-Ns 360.000000
-Ka 0.600000 0.600000 0.600000
-Kd 0.1176 0.2275 0.3725
-Ks 0.500000 0.500000 0.500000
+map_Kd tech_frost_turret_albedo.png
+newmtl head_frost_turret
+Kd 1.0000 1.0000 1.0000
 Ke 0.0000 0.0000 0.0000
-Ni 1.500000
 d 1.0000
-illum 3
-
-newmtl ice_rim
-Ns 722.500000
-Ka 1.000000 1.000000 1.000000
-Kd 0.4902 0.8275 0.9882
-Ks 0.500000 0.500000 0.500000
-Ke 0.4902 0.8275 0.9882
-Ni 1.500000
-d 1.0000
-illum 2
+map_Kd tech_frost_turret_albedo.png

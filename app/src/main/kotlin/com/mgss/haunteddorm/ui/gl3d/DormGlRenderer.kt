@@ -367,10 +367,6 @@ class DormGlRenderer(
     private fun drawGroundMarks(snapshot: RenderSnapshot3D) {
         GL.glDepthMask(false)
         val pulse = 0.58f + sin(snapshot.time * 4.4f) * 0.12f
-        val activeRoom = snapshot.rooms.firstOrNull { it.isPlayerRoom }
-        for (tile in activeRoom?.buildableTiles.orEmpty()) {
-            drawMeshAt(squareFrame, tile.center3D(0.019f), tint = GREEN.withAlpha(pulse), emission = 0.14f)
-        }
         snapshot.rooms.firstOrNull { it.isWatchedRoom }?.let {
             drawMeshAt(ring, it.bed.tile.center3D(0.019f), 0.61f, 1f, 0.61f, 0f, CYAN, emission = 0.35f)
         }
