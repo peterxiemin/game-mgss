@@ -457,9 +457,18 @@ internal fun GameEngine.moveGhostAlongPath(dt: Float, speed: Float) {
     }
 }
 
+internal const val GHOST_BLOOD_POOL_IMMUNE_RADIUS = 1.15f
+
+internal fun GameEngine.isGhostInBloodPool(): Boolean {
+    val g = state.ghost
+    if (g.state == GhostState.HEALING || g.state == GhostState.WAITING) return true
+    val dist = hypot(g.x - (state.ghostSpawnPos.x + 0.5f), g.y - (state.ghostSpawnPos.y + 0.5f))
+    return dist <= GHOST_BLOOD_POOL_IMMUNE_RADIUS
+}
+
 internal fun GameEngine.updateTurretsAndTech(dt: Float) {
     val g = state.ghost
-    if (g.state == GhostState.DEAD || g.state == GhostState.WAITING) return
+    if (g.state == GhostState.DEAD || g.state == GhostState.WAITING || isGhostInBloodPool()) return
 
     for (room in state.rooms) {
         val ownerId = room.ownerSurvivorId ?: continue
@@ -504,7 +513,9 @@ internal fun GameEngine.updateTurretsAndTech(dt: Float) {
                 val cy = b.gridY + 0.5f
                 val dist = hypot(g.x - cx, g.y - cy)
                 if (dist <= 7.0f * rangeMult) {
+                    b.angleRad = atan2(g.y - cy, g.x - cx)
                     b.cooldownTimer = 1.3f / rateMult
+                    b.lastFireElapsed = state.elapsedSeconds
                     val dmg = rulesPolicy.computeTurretDamage(28f, if (owner.isPlayer) metaBonuses else MetaBonuses())
                     state.projectiles.add(
                         Projectile(
@@ -625,6 +636,10 @@ internal fun GameEngine.updateProjectiles(dt: Float) {
         val dist = hypot(dx, dy)
         val stepDist = p.speed * dt
         if (dist <= stepDist + 0.35f) {
+            if (isGhostInBloodPool()) {
+                it.remove()
+                continue
+            }
             val room = state.roomById(p.sourceRoomId)
             val owner = room?.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
             damageGhost(p.damage, room, owner, showPopup = owner?.isPlayer == true)
@@ -668,7 +683,7 @@ internal fun GameEngine.damageGhost(
     isExecute: Boolean = false
 ) {
     val g = state.ghost
-    if (g.state == GhostState.DEAD || amount <= 0f) return
+    if (g.state == GhostState.DEAD || amount <= 0f || isGhostInBloodPool()) return
     val effectiveAmount = if (!isExecute && g.state == GhostState.RETREATING && g.rootTimer <= 0f && g.stunTimer <= 0f) {
         amount * (1f - GameBalanceConfig.GHOST_RETREAT_DMG_REDUCTION)
     } else {

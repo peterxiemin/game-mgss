@@ -229,324 +229,324 @@
     "game_console": {
       "obj": "models/game_console.obj",
       "mtl": "models/game_console.mtl",
-      "vertices": 246,
-      "triangles": 452,
+      "vertices": 472,
+      "triangles": 944,
       "bbox": {
         "min": [
-          -0.34,
-          -0.0,
-          -0.34
+          -0.141,
+          0.0,
+          -0.2826
         ],
         "max": [
-          0.34,
-          0.79,
-          0.34
+          0.2103,
+          0.798,
+          0.2656
         ]
       }
     },
     "repair_station": {
       "obj": "models/repair_station.obj",
       "mtl": "models/repair_station.mtl",
-      "vertices": 154,
-      "triangles": 280,
+      "vertices": 472,
+      "triangles": 944,
       "bbox": {
         "min": [
-          -0.36,
-          -0.0,
-          -0.36
+          -0.2847,
+          0.0,
+          -0.1615
         ],
         "max": [
-          0.36,
-          0.63,
-          0.36
+          0.2771,
+          0.6367,
+          0.1603
         ]
       }
     },
     "copper_mine": {
       "obj": "models/copper_mine.obj",
       "mtl": "models/copper_mine.mtl",
-      "vertices": 254,
-      "triangles": 472,
+      "vertices": 416,
+      "triangles": 944,
       "bbox": {
         "min": [
-          -0.37,
-          -0.0,
-          -0.37
+          -0.2895,
+          0.0,
+          -0.2527
         ],
         "max": [
-          0.37,
-          0.67,
-          0.37
+          0.2841,
+          0.6921,
+          0.2604
         ]
       }
     },
     "tech_energy_shield": {
       "obj": "models/tech_energy_shield.obj",
       "mtl": "models/tech_energy_shield.mtl",
-      "vertices": 118,
-      "triangles": 216,
+      "vertices": 423,
+      "triangles": 854,
       "bbox": {
         "min": [
-          -0.3464,
-          -0.0,
-          -0.4
+          -0.329,
+          0.0,
+          -0.2513
         ],
         "max": [
-          0.3464,
-          0.7,
-          0.4
+          0.2511,
+          0.7196,
+          0.3365
         ]
       }
     },
     "tech_fridge": {
       "obj": "models/tech_fridge.obj",
       "mtl": "models/tech_fridge.mtl",
-      "vertices": 134,
-      "triangles": 244,
+      "vertices": 409,
+      "triangles": 814,
       "bbox": {
         "min": [
-          -0.32,
-          -0.0,
-          -0.32
+          -0.1988,
+          0.0,
+          -0.1557
         ],
         "max": [
-          0.32,
-          0.96,
-          0.32
+          0.1875,
+          0.8819,
+          0.2119
         ]
       }
     },
     "tech_talisman": {
       "obj": "models/tech_talisman.obj",
       "mtl": "models/tech_talisman.mtl",
-      "vertices": 154,
-      "triangles": 284,
+      "vertices": 399,
+      "triangles": 814,
       "bbox": {
         "min": [
-          -0.38,
-          -0.0,
-          -0.38
+          -0.2209,
+          0.0,
+          -0.3622
         ],
         "max": [
-          0.38,
-          0.6153,
-          0.38
+          0.2604,
+          0.6858,
+          0.3596
         ]
       }
     },
     "tech_atm": {
       "obj": "models/tech_atm.obj",
       "mtl": "models/tech_atm.mtl",
-      "vertices": 120,
-      "triangles": 220,
+      "vertices": 369,
+      "triangles": 814,
       "bbox": {
         "min": [
-          -0.32,
-          -0.0,
-          -0.32
+          -0.2173,
+          0.0,
+          -0.2745
         ],
         "max": [
-          0.32,
-          0.73,
-          0.32
+          0.2519,
+          0.7668,
+          0.2632
         ]
       }
     },
     "tech_trap_net": {
       "obj": "models/tech_trap_net.obj",
       "mtl": "models/tech_trap_net.mtl",
-      "vertices": 144,
-      "triangles": 256,
+      "vertices": 429,
+      "triangles": 854,
       "bbox": {
         "min": [
-          -0.3804,
-          -0.0,
-          -0.4
+          -0.2078,
+          0.0,
+          -0.2125
         ],
         "max": [
-          0.3804,
-          0.3033,
-          0.4
+          0.2088,
+          0.383,
+          0.211
         ]
       }
     },
     "tech_thorns": {
       "obj": "models/tech_thorns.obj",
       "mtl": "models/tech_thorns.mtl",
-      "vertices": 114,
-      "triangles": 188,
+      "vertices": 409,
+      "triangles": 814,
       "bbox": {
         "min": [
-          -0.36,
-          -0.0,
-          -0.36
+          -0.2597,
+          0.0,
+          -0.2264
         ],
         "max": [
-          0.36,
-          0.49,
-          0.36
+          0.2276,
+          0.4943,
+          0.2594
         ]
       }
     },
     "tech_guillotine": {
       "obj": "models/tech_guillotine.obj",
       "mtl": "models/tech_guillotine.mtl",
-      "vertices": 144,
-      "triangles": 264,
+      "vertices": 415,
+      "triangles": 854,
       "bbox": {
         "min": [
-          -0.36,
-          -0.0,
-          -0.32
+          -0.241,
+          0.0,
+          -0.2347
         ],
         "max": [
-          0.36,
-          0.885,
-          0.32
+          0.2261,
+          0.8626,
+          0.2321
         ]
       }
     },
     "tech_watch_tower": {
       "obj": "models/tech_watch_tower.obj",
       "mtl": "models/tech_watch_tower.mtl",
-      "vertices": 142,
-      "triangles": 256,
+      "vertices": 367,
+      "triangles": 914,
       "bbox": {
         "min": [
-          -0.38,
-          -0.0,
-          -0.38
+          -0.2952,
+          0.0,
+          -0.2787
         ],
         "max": [
-          0.38,
-          0.8867,
-          0.38
+          0.2429,
+          0.8709,
+          0.3442
         ]
       }
     },
     "tech_accelerator": {
       "obj": "models/tech_accelerator.obj",
       "mtl": "models/tech_accelerator.mtl",
-      "vertices": 218,
-      "triangles": 428,
+      "vertices": 444,
+      "triangles": 944,
       "bbox": {
         "min": [
-          -0.4,
-          -0.0,
-          -0.4
+          -0.3128,
+          0.0,
+          -0.3145
         ],
         "max": [
-          0.4,
-          0.6296,
-          0.4
+          0.3089,
+          0.6569,
+          0.3208
         ]
       }
     },
     "tech_holy_water": {
       "obj": "models/tech_holy_water.obj",
       "mtl": "models/tech_holy_water.mtl",
-      "vertices": 158,
-      "triangles": 300,
+      "vertices": 429,
+      "triangles": 854,
       "bbox": {
         "min": [
-          -0.34,
-          -0.0,
-          -0.34
+          -0.2697,
+          0.0,
+          -0.319
         ],
         "max": [
-          0.34,
-          0.74,
-          0.34
+          0.2701,
+          0.7457,
+          0.3168
         ]
       }
     },
     "tech_frost_turret": {
       "obj": "models/tech_frost_turret.obj",
       "mtl": "models/tech_frost_turret.mtl",
-      "vertices": 102,
-      "triangles": 188,
+      "vertices": 549,
+      "triangles": 1094,
       "bbox": {
         "min": [
-          -0.4,
-          -0.0,
-          -0.4
+          -0.2923,
+          0.0,
+          -0.2899
         ],
         "max": [
-          0.4,
-          0.64,
-          0.4
+          0.2918,
+          0.5446,
+          0.4702
         ]
       }
     },
     "tech_tesla_coil": {
       "obj": "models/tech_tesla_coil.obj",
       "mtl": "models/tech_tesla_coil.mtl",
-      "vertices": 312,
-      "triangles": 612,
+      "vertices": 424,
+      "triangles": 944,
       "bbox": {
         "min": [
-          -0.38,
-          -0.0,
-          -0.38
+          -0.2706,
+          0.0,
+          -0.3229
         ],
         "max": [
-          0.38,
-          0.7377,
-          0.38
+          0.2758,
+          0.757,
+          0.3257
         ]
       }
     },
     "tech_gold_magnet": {
       "obj": "models/tech_gold_magnet.obj",
       "mtl": "models/tech_gold_magnet.mtl",
-      "vertices": 132,
-      "triangles": 244,
+      "vertices": 423,
+      "triangles": 854,
       "bbox": {
         "min": [
-          -0.3614,
-          -0.0,
-          -0.38
+          -0.2656,
+          0.0,
+          -0.3273
         ],
         "max": [
-          0.3614,
-          0.702,
-          0.38
+          0.2647,
+          0.7073,
+          0.3261
         ]
       }
     },
     "tech_emp_jammer": {
       "obj": "models/tech_emp_jammer.obj",
       "mtl": "models/tech_emp_jammer.mtl",
-      "vertices": 218,
-      "triangles": 424,
+      "vertices": 383,
+      "triangles": 914,
       "bbox": {
         "min": [
-          -0.38,
-          -0.0,
-          -0.38
+          -0.2032,
+          0.0,
+          -0.2305
         ],
         "max": [
-          0.38,
-          0.795,
-          0.38
+          0.2067,
+          0.822,
+          0.2321
         ]
       }
     },
     "tech_barbed_mine": {
       "obj": "models/tech_barbed_mine.obj",
       "mtl": "models/tech_barbed_mine.mtl",
-      "vertices": 142,
-      "triangles": 252,
+      "vertices": 421,
+      "triangles": 854,
       "bbox": {
         "min": [
-          -0.3614,
-          -0.0,
-          -0.38
+          -0.2797,
+          0.0,
+          -0.2758
         ],
         "max": [
-          0.3614,
-          0.2972,
-          0.38
+          0.2778,
+          0.3679,
+          0.2744
         ]
       }
     }
@@ -668,7 +668,7 @@
       "spriteRes": null,
       "meshObj": "models/game_console.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     },
@@ -680,7 +680,7 @@
       "spriteRes": null,
       "meshObj": "models/repair_station.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     },
@@ -692,7 +692,7 @@
       "spriteRes": null,
       "meshObj": "models/copper_mine.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     },
@@ -704,7 +704,7 @@
       "spriteRes": null,
       "meshObj": "models/tech_energy_shield.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     },
@@ -716,7 +716,7 @@
       "spriteRes": null,
       "meshObj": "models/tech_fridge.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     },
@@ -728,7 +728,7 @@
       "spriteRes": null,
       "meshObj": "models/tech_talisman.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     },
@@ -740,7 +740,7 @@
       "spriteRes": null,
       "meshObj": "models/tech_atm.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     },
@@ -752,7 +752,7 @@
       "spriteRes": null,
       "meshObj": "models/tech_trap_net.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     },
@@ -764,7 +764,7 @@
       "spriteRes": null,
       "meshObj": "models/tech_thorns.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     },
@@ -776,7 +776,7 @@
       "spriteRes": null,
       "meshObj": "models/tech_guillotine.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     },
@@ -788,7 +788,7 @@
       "spriteRes": null,
       "meshObj": "models/tech_watch_tower.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     },
@@ -800,7 +800,7 @@
       "spriteRes": null,
       "meshObj": "models/tech_accelerator.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     },
@@ -812,7 +812,7 @@
       "spriteRes": null,
       "meshObj": "models/tech_holy_water.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     },
@@ -824,7 +824,7 @@
       "spriteRes": null,
       "meshObj": "models/tech_frost_turret.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": true
     },
@@ -836,7 +836,7 @@
       "spriteRes": null,
       "meshObj": "models/tech_tesla_coil.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     },
@@ -848,7 +848,7 @@
       "spriteRes": null,
       "meshObj": "models/tech_gold_magnet.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     },
@@ -860,7 +860,7 @@
       "spriteRes": null,
       "meshObj": "models/tech_emp_jammer.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     },
@@ -872,7 +872,7 @@
       "spriteRes": null,
       "meshObj": "models/tech_barbed_mine.obj",
       "overrideObj": null,
-      "scale": 0.9,
+      "scale": 1.0,
       "heightOffset": 0.0,
       "rotatesToTarget": false
     }

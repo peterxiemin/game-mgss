@@ -240,14 +240,7 @@ class Upgrade3DTest {
             assertPoint(entry.maxBounds, mesh.maxBounds)
         }
         val textured = parsedMeshes.filterValues { it.albedo != null }
-        assertEquals(
-            setOf(
-                "ghost", "survivor_0", "survivor_1", "survivor_2",
-                "bed", "door_wood", "door_iron", "altar", "turret",
-                "sleeper_0", "sleeper_1", "sleeper_2"
-            ),
-            textured.keys
-        )
+        assertEquals(manifest.baseMeshes.keys, textured.keys)
         for ((key, mesh) in textured) {
             assertEquals("${key}_albedo.png", mesh.albedo)
             val atlas = ImageIO.read(requiredFile(assets, "models/${mesh.albedo}"))
@@ -255,7 +248,7 @@ class Upgrade3DTest {
             assertEquals(expectedSize, atlas.width)
             assertEquals(expectedSize, atlas.height)
         }
-        assertTrue(meshBytes < 2_000_000)
+        assertTrue(meshBytes < 3_500_000)
         assertTrue(parsedMeshes.getValue("turret").materialRanges.keys.any { it.startsWith("head_") })
         assertTrue(parsedMeshes.getValue("tech_frost_turret").materialRanges.keys.any { it.startsWith("head_") })
         for (doorKey in listOf("door_wood", "door_iron")) {

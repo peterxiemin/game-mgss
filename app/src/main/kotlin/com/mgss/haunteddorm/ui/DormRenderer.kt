@@ -282,21 +282,8 @@ fun DrawScope.renderDormWorld(
         )
     }
 
-    // 4. 选中格高亮提示（玩家房间空地绿色可建提示 / 选中黄框 / 炮台射程预览圈）
+    // 4. 选中格高亮提示（选中黄框 / 炮台射程预览圈）
     val pRoom = state.roomById(playerRoomId)
-    if (pRoom != null && player?.isAlive == true && player.isSleeping) {
-        for (pos in pRoom.floorTiles) {
-            if (pos == pRoom.bedPos || pos == pRoom.door.insidePos || pRoom.buildingAt(pos) != null) continue
-            val ex = ox + pos.x * tile
-            val ey = oy + pos.y * tile
-            drawRoundRect(
-                color = DormTokens.SafeGreen.copy(alpha = 0.14f),
-                topLeft = Offset(ex + 3f, ey + 3f),
-                size = Size(tile - 6f, tile - 6f),
-                cornerRadius = CornerRadius(6f, 6f)
-            )
-        }
-    }
     if (previewRangeCenter != null && previewRangeTiles > 0f) {
         val rCx = ox + (previewRangeCenter.x + 0.5f) * tile
         val rCy = oy + (previewRangeCenter.y + 0.5f) * tile
