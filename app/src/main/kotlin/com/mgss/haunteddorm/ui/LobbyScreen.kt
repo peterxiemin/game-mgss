@@ -63,6 +63,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -99,12 +100,6 @@ internal val PLAYABLE_CHARACTERS = listOf(
 )
 internal val GHOST_CHARACTER =
     PlayableCharacterDef(3, "猎梦者", "猎梦者", R.drawable.lobby_hero_ghost, Color(0xFFFF4D6D))
-
-private val CoverGoldBright = Color(0xFFFFF4DE)
-private val CoverGoldMid = Color(0xFFE7C178)
-private val CoverGoldDeep = Color(0xFFAB7830)
-private val CoverGlassBg = Color(0xBA0B0814)
-private val CoverGlassBorder = Color(0x38FFFFFF)
 
 @Composable
 fun LobbyScreen(
@@ -551,7 +546,7 @@ fun LobbyScreen(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .size(if (ghostSelected) 172.dp else 164.dp)
-                        .offset(y = (-6 + heroFloatY).dp)
+                        .offset { IntOffset(0, ((-6f + heroFloatY).dp).roundToPx()) }
                 )
             }
 
@@ -833,212 +828,6 @@ fun LobbyScreen(
                 AppUpdater.openUrlInBrowser(context, url)
             },
             onDismiss = { showUpdateDialog = false }
-        )
-    }
-}
-
-@Composable
-private fun Lobby3DTitleLockup() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(82.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawRect(
-                brush = Brush.radialGradient(
-                    0.0f to Color(0x36E61E4D),
-                    0.48f to Color(0x14AB7830),
-                    1.0f to Color.Transparent,
-                    center = center,
-                    radius = size.width * 0.48f
-                )
-            )
-            listOf(size.height * 0.14f, size.height * 0.88f).forEach { lineY ->
-                val halfSpan = size.width * 0.34f
-                drawLine(
-                    brush = Brush.horizontalGradient(
-                        listOf(Color.Transparent, CoverGoldMid.copy(alpha = 0.82f), Color.Transparent),
-                        startX = center.x - halfSpan,
-                        endX = center.x + halfSpan
-                    ),
-                    start = Offset(center.x - halfSpan, lineY),
-                    end = Offset(center.x + halfSpan, lineY),
-                    strokeWidth = 2.2f
-                )
-                val diamond = Path().apply {
-                    moveTo(center.x, lineY - 5f)
-                    lineTo(center.x + 6f, lineY)
-                    lineTo(center.x, lineY + 5f)
-                    lineTo(center.x - 6f, lineY)
-                    close()
-                }
-                drawPath(diamond, color = Color(0xFFFF4D6D))
-            }
-        }
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = "猛 鬼 宿 舍",
-                color = Color(0xFF1F030A),
-                fontSize = 36.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 6.sp,
-                modifier = Modifier.offset(x = 2.dp, y = 3.dp)
-            )
-            Text(
-                text = "猛 鬼 宿 舍",
-                style = TextStyle(
-                    brush = Brush.verticalGradient(
-                        listOf(CoverGoldBright, CoverGoldMid, CoverGoldDeep)
-                    ),
-                    fontSize = 36.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 6.sp,
-                    shadow = Shadow(color = Color(0x99E61E4D), offset = Offset(0f, 0f), blurRadius = 18f)
-                )
-            )
-        }
-    }
-}
-
-@Composable
-internal fun LobbySideActionBadge(
-    @DrawableRes iconRes: Int,
-    label: String,
-    subTag: String,
-    rimColor: Color,
-    showRedDot: Boolean,
-    cropPortrait: Boolean = false,
-    onClick: () -> Unit
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clickable(onClick = onClick)
-    ) {
-        Box(contentAlignment = Alignment.TopEnd) {
-            Surface(
-                modifier = Modifier.size(52.dp),
-                shape = CircleShape,
-                color = CoverGlassBg,
-                border = BorderStroke(1.6.dp, rimColor.copy(alpha = 0.88f)),
-                shadowElevation = 6.dp
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Image(
-                        painter = painterResource(iconRes),
-                        contentDescription = label,
-                        contentScale = if (cropPortrait) ContentScale.Crop else ContentScale.Fit,
-                        modifier = if (cropPortrait) Modifier.fillMaxSize().padding(3.dp) else Modifier.size(37.dp)
-                    )
-                }
-            }
-            if (showRedDot) {
-                Box(
-                    modifier = Modifier
-                        .size(11.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFFF405F))
-                        .border(1.4.dp, Color.White, CircleShape)
-                )
-            } else {
-                Surface(
-                    color = rimColor,
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier.offset(x = 3.dp, y = (-2).dp)
-                ) {
-                    Text(
-                        text = subTag,
-                        style = TextStyle(
-                            color = Color(0xFF0A0812),
-                            fontSize = 8.sp,
-                            lineHeight = 10.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        ),
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = label,
-            style = TextStyle(
-                color = Color(0xFFEAE5F2),
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                shadow = Shadow(color = Color.Black, offset = Offset(0f, 2f), blurRadius = 5f)
-            )
-        )
-    }
-}
-
-@Composable
-internal fun LobbyAvatarChoiceSlot(
-    @DrawableRes drawableRes: Int,
-    label: String,
-    ringColor: Color,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    tag: String? = null,
-    onClick: () -> Unit
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-    ) {
-        Box {
-            val shape = RoundedCornerShape(DormTokens.RadiusMd)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .clip(shape)
-                    .background(
-                        Brush.verticalGradient(
-                            if (selected) listOf(ringColor.copy(alpha = 0.28f), Color(0xFF151020))
-                            else listOf(Color(0xFF1B1528), Color(0xFF0F0B18))
-                        )
-                    )
-                    .border(
-                        width = if (selected) 2.dp else 1.dp,
-                        color = if (selected) ringColor else ringColor.copy(alpha = 0.36f),
-                        shape = shape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = painterResource(drawableRes),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().padding(3.dp)
-                )
-            }
-            if (tag != null) {
-                Surface(
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp),
-                    color = Color(0xFFE61E4D),
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(0.8.dp, CoverGoldMid)
-                ) {
-                    Text(
-                        text = tag,
-                        color = Color(0xFFFFF8EC),
-                        fontSize = 8.sp,
-                        lineHeight = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = label,
-            color = if (selected) ringColor else DormTokens.TextSecondary,
-            fontSize = 10.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1
         )
     }
 }

@@ -49,7 +49,6 @@ jobs:
             --no-emulator \
             --skip-build \
             --gate \
-            --allow-fail classic_win_rate_pct \
             --out-json app/build/reports/evaluation/ci-baseline-report.json \
             --out-md app/build/reports/evaluation/ci-baseline-report.md
 

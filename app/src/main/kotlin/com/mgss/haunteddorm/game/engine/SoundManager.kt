@@ -131,7 +131,7 @@ class SoundManager(
     init {
         if (appContext != null) {
             initExecutor.execute { initSoundPool(appContext) }
-            mixScheduler?.scheduleAtFixedRate(
+            mixScheduler?.scheduleWithFixedDelay(
                 { runCatching { tickBgmMixer() } },
                 60L,
                 60L,

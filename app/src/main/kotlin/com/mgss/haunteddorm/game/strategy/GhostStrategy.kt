@@ -33,9 +33,9 @@ private fun pickRoom(ghost: GhostStateData, state: GameState, random: Random, co
     val costs = candidates.map(cost)
     val best = costs.min()
     val weights = costs.mapIndexed { index, score ->
-        // 保留最低权重，让远端和高防宿舍也有机会被选中。
-        val weight = 0.28f + 0.72f * exp((best - score) / 9f)
-        if (candidates[index].id == ghost.previousSiegeRoomId) weight * 0.32f else weight
+        // 保留少量最低权重，让远端和高防宿舍仍有机会被选中，同时保持合理狩猎压迫感。
+        val weight = 0.08f + 0.92f * exp((best - score) / 5.5f)
+        if (candidates[index].id == ghost.previousSiegeRoomId) weight * 0.28f else weight
     }
     var draw = random.nextFloat() * weights.sum()
     for (i in candidates.indices) {

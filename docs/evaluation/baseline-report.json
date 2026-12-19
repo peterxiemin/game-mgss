@@ -1,32 +1,32 @@
 {
   "meta": {
     "baseline_id": "v1.1.0-baseline",
-    "timestamp": "2026-12-19T21:57:24+08:00",
-    "git_branch": "chore/evaluation-ci-gate",
-    "git_commit": "afef0dc"
+    "timestamp": "2026-12-19T22:28:36+08:00",
+    "git_branch": "perf/restore-s-grade",
+    "git_commit": "6030be1"
   },
   "scores": {
-    "overall_score": 90.36,
-    "overall_grade": "A",
+    "overall_score": 97.05,
+    "overall_grade": "S",
     "dimensions": {
       "functionality": {
         "label": "功能 (Functionality)",
         "weight": 0.3,
-        "score": 88.33,
+        "score": 100.0,
         "counts": {
-          "PASS": 5,
+          "PASS": 6,
           "WARN": 0,
-          "FAIL": 1,
+          "FAIL": 0,
           "SKIPPED": 0
         }
       },
       "quality": {
         "label": "质量 (Quality)",
         "weight": 0.25,
-        "score": 90.0,
+        "score": 100.0,
         "counts": {
-          "PASS": 4,
-          "WARN": 2,
+          "PASS": 6,
+          "WARN": 0,
           "FAIL": 0,
           "SKIPPED": 0
         }
@@ -34,10 +34,10 @@
       "performance": {
         "label": "性能 (Performance)",
         "weight": 0.25,
-        "score": 85.45,
+        "score": 88.18,
         "counts": {
-          "PASS": 7,
-          "WARN": 3,
+          "PASS": 8,
+          "WARN": 2,
           "FAIL": 1,
           "SKIPPED": 0
         }
@@ -94,9 +94,9 @@
       "dimension": "functionality",
       "name": "经典策略人类 AI 胜率",
       "unit": "%",
-      "value": 100,
-      "status": "FAIL",
-      "score": 30.0,
+      "value": 75,
+      "status": "PASS",
+      "score": 100.0,
       "threshold_summary": "PASS [25.0, 80.0]%, WARN [10.0, 95.0]%",
       "detail": "classic + classic_ghost + classic_rules 组合下平衡性胜率区间"
     },
@@ -105,7 +105,7 @@
       "dimension": "functionality",
       "name": "无头对局平均时长",
       "unit": "s",
-      "value": 251.988,
+      "value": 280.6326,
       "status": "PASS",
       "score": 100.0,
       "threshold_summary": "PASS [60.0, 340.0]s, WARN [45.0, 360.0]s",
@@ -138,9 +138,9 @@
       "dimension": "quality",
       "name": "Android Lint Warning 数",
       "unit": "个",
-      "value": 11.0,
-      "status": "WARN",
-      "score": 70.0,
+      "value": 7.0,
+      "status": "PASS",
+      "score": 100.0,
       "threshold_summary": "PASS <= 10.0个, WARN <= 30.0个",
       "detail": "lintDebug 静态检查 Warning 数量"
     },
@@ -149,7 +149,7 @@
       "dimension": "quality",
       "name": "核心游戏层 (game/) 行覆盖率",
       "unit": "%",
-      "value": 86.75,
+      "value": 86.64,
       "status": "PASS",
       "score": 100.0,
       "threshold_summary": "PASS >= 70.0%, WARN >= 50.0%",
@@ -171,9 +171,9 @@
       "dimension": "quality",
       "name": "单文件最大代码行数",
       "unit": "行",
-      "value": 1263.0,
-      "status": "WARN",
-      "score": 70.0,
+      "value": 967.0,
+      "status": "PASS",
+      "score": 100.0,
       "threshold_summary": "PASS <= 1000.0行, WARN <= 1800.0行",
       "detail": "app/src/main/kotlin 下单个 Kotlin 文件最大行数（可维护性预警）"
     },
@@ -193,7 +193,7 @@
       "dimension": "performance",
       "name": "GameEngine.step 平均耗时",
       "unit": "ms",
-      "value": 0.002,
+      "value": 0.0037,
       "status": "PASS",
       "score": 100.0,
       "threshold_summary": "PASS <= 0.5ms, WARN <= 1.5ms",
@@ -204,7 +204,7 @@
       "dimension": "performance",
       "name": "GameEngine.step P99 耗时",
       "unit": "ms",
-      "value": 0.0086,
+      "value": 0.0104,
       "status": "PASS",
       "score": 100.0,
       "threshold_summary": "PASS <= 2.0ms, WARN <= 5.0ms",
@@ -215,7 +215,7 @@
       "dimension": "performance",
       "name": "GridPathfinder 全图寻路平均耗时",
       "unit": "ms",
-      "value": 0.0188,
+      "value": 0.0145,
       "status": "PASS",
       "score": 100.0,
       "threshold_summary": "PASS <= 0.3ms, WARN <= 1.0ms",
@@ -226,7 +226,7 @@
       "dimension": "performance",
       "name": "GridPathfinder 全图寻路 P99 耗时",
       "unit": "ms",
-      "value": 0.0518,
+      "value": 0.0313,
       "status": "PASS",
       "score": 100.0,
       "threshold_summary": "PASS <= 1.0ms, WARN <= 3.0ms",
@@ -237,9 +237,9 @@
       "dimension": "performance",
       "name": "Debug APK 包体积",
       "unit": "MB",
-      "value": 34.13,
-      "status": "WARN",
-      "score": 70.0,
+      "value": 25.37,
+      "status": "PASS",
+      "score": 100.0,
       "threshold_summary": "PASS <= 30.0MB, WARN <= 50.0MB",
       "detail": "app-debug.apk 文件总大小"
     },
@@ -248,7 +248,7 @@
       "dimension": "performance",
       "name": "冷启动首帧时间 (TTID)",
       "unit": "ms",
-      "value": 1569.0,
+      "value": 1545.0,
       "status": "WARN",
       "score": 70.0,
       "threshold_summary": "PASS <= 1500.0ms, WARN <= 2500.0ms",
@@ -259,7 +259,7 @@
       "dimension": "performance",
       "name": "战斗态渲染帧耗时 P95",
       "unit": "ms",
-      "value": 53.0,
+      "value": 57.0,
       "status": "FAIL",
       "score": 30.0,
       "threshold_summary": "PASS <= 16.67ms, WARN <= 33.33ms",
@@ -270,7 +270,7 @@
       "dimension": "performance",
       "name": "战斗态掉帧率 (Janky Frames)",
       "unit": "%",
-      "value": 8.17,
+      "value": 9.95,
       "status": "WARN",
       "score": 70.0,
       "threshold_summary": "PASS <= 5.0%, WARN <= 15.0%",
@@ -292,7 +292,7 @@
       "dimension": "performance",
       "name": "战斗态内存 TOTAL PSS",
       "unit": "MB",
-      "value": 142.79,
+      "value": 144.04,
       "status": "PASS",
       "score": 100.0,
       "threshold_summary": "PASS <= 250.0MB, WARN <= 400.0MB",
@@ -404,32 +404,32 @@
       "pass_rate": 100.0
     },
     "perf": {
-      "engine_step_p99_ms": 0.0086,
-      "pathfinder_p50_ms": 0.0141,
+      "engine_step_p99_ms": 0.0104,
+      "pathfinder_p50_ms": 0.0119,
       "engine_step_samples": 4000,
-      "engine_step_avg_ms": 0.002,
-      "engine_step_p95_ms": 0.0044,
+      "engine_step_avg_ms": 0.0037,
+      "engine_step_p95_ms": 0.009,
       "pathfinder_samples": 1000,
-      "pathfinder_avg_ms": 0.0188,
-      "pathfinder_p99_ms": 0.0518,
-      "engine_step_p50_ms": 0.0016,
-      "pathfinder_p95_ms": 0.0427
+      "pathfinder_avg_ms": 0.0145,
+      "pathfinder_p99_ms": 0.0313,
+      "engine_step_p50_ms": 0.0035,
+      "pathfinder_p95_ms": 0.0298
     },
     "balance": {
       "zero_error_matches": 28,
       "strategy_differentiation_spread": 100,
       "headless_sim_zero_error_rate": 100,
-      "classic_win_rate_pct": 100,
+      "classic_win_rate_pct": 75,
       "strategy_win_rate_spread_pct": 100,
       "combos": [
         {
-          "win_rate_pct": 100,
-          "avg_alive_survivors": 6,
-          "avg_max_gold_earned": 9298.5,
+          "win_rate_pct": 75,
+          "avg_alive_survivors": 3.75,
+          "avg_max_gold_earned": 18245.25,
           "ghost_strategy": "classic_ghost",
           "survivor_strategy": "classic",
-          "avg_duration_sec": 293.3644,
-          "avg_ghost_max_level": 5.75,
+          "avg_duration_sec": 318.2785,
+          "avg_ghost_max_level": 10,
           "rules_policy": "classic_rules",
           "error_count": 0,
           "matches": 4
@@ -437,11 +437,11 @@
         {
           "win_rate_pct": 100,
           "avg_alive_survivors": 6,
-          "avg_max_gold_earned": 17794.5,
+          "avg_max_gold_earned": 344467.5,
           "ghost_strategy": "classic_ghost",
           "survivor_strategy": "greedy",
-          "avg_duration_sec": 186.7309,
-          "avg_ghost_max_level": 4.5,
+          "avg_duration_sec": 360.0356,
+          "avg_ghost_max_level": 9.25,
           "rules_policy": "classic_rules",
           "error_count": 0,
           "matches": 4
@@ -449,46 +449,10 @@
         {
           "win_rate_pct": 0,
           "avg_alive_survivors": 0,
-          "avg_max_gold_earned": 968,
+          "avg_max_gold_earned": 564,
           "ghost_strategy": "classic_ghost",
           "survivor_strategy": "fortress",
-          "avg_duration_sec": 231.1212,
-          "avg_ghost_max_level": 7.75,
-          "rules_policy": "classic_rules",
-          "error_count": 0,
-          "matches": 4
-        },
-        {
-          "win_rate_pct": 100,
-          "avg_alive_survivors": 6,
-          "avg_max_gold_earned": 5272.5,
-          "ghost_strategy": "weakest_hunter",
-          "survivor_strategy": "classic",
-          "avg_duration_sec": 247.9808,
-          "avg_ghost_max_level": 4,
-          "rules_policy": "classic_rules",
-          "error_count": 0,
-          "matches": 4
-        },
-        {
-          "win_rate_pct": 100,
-          "avg_alive_survivors": 6,
-          "avg_max_gold_earned": 41945.75,
-          "ghost_strategy": "weakest_hunter",
-          "survivor_strategy": "greedy",
-          "avg_duration_sec": 209.966,
-          "avg_ghost_max_level": 4.25,
-          "rules_policy": "classic_rules",
-          "error_count": 0,
-          "matches": 4
-        },
-        {
-          "win_rate_pct": 75,
-          "avg_alive_survivors": 4,
-          "avg_max_gold_earned": 2778,
-          "ghost_strategy": "weakest_hunter",
-          "survivor_strategy": "fortress",
-          "avg_duration_sec": 342.7648,
+          "avg_duration_sec": 175.6936,
           "avg_ghost_max_level": 7.5,
           "rules_policy": "classic_rules",
           "error_count": 0,
@@ -497,31 +461,61 @@
         {
           "win_rate_pct": 100,
           "avg_alive_survivors": 6,
-          "avg_max_gold_earned": 10052.5,
+          "avg_max_gold_earned": 12444,
+          "ghost_strategy": "weakest_hunter",
+          "survivor_strategy": "classic",
+          "avg_duration_sec": 307.6234,
+          "avg_ghost_max_level": 6.5,
+          "rules_policy": "classic_rules",
+          "error_count": 0,
+          "matches": 4
+        },
+        {
+          "win_rate_pct": 100,
+          "avg_alive_survivors": 6,
+          "avg_max_gold_earned": 207656.5,
+          "ghost_strategy": "weakest_hunter",
+          "survivor_strategy": "greedy",
+          "avg_duration_sec": 307.9682,
+          "avg_ghost_max_level": 7.25,
+          "rules_policy": "classic_rules",
+          "error_count": 0,
+          "matches": 4
+        },
+        {
+          "win_rate_pct": 0,
+          "avg_alive_survivors": 0,
+          "avg_max_gold_earned": 832,
+          "ghost_strategy": "weakest_hunter",
+          "survivor_strategy": "fortress",
+          "avg_duration_sec": 214.196,
+          "avg_ghost_max_level": 8,
+          "rules_policy": "classic_rules",
+          "error_count": 0,
+          "matches": 4
+        },
+        {
+          "win_rate_pct": 100,
+          "avg_alive_survivors": 5.25,
+          "avg_max_gold_earned": 19926,
           "ghost_strategy": "classic_ghost",
           "survivor_strategy": "classic",
-          "avg_duration_sec": 150.9296,
-          "avg_ghost_max_level": 5,
+          "avg_duration_sec": 180.0064,
+          "avg_ghost_max_level": 9.75,
           "rules_policy": "turbo_rules",
           "error_count": 0,
           "matches": 4
         }
       ],
-      "strategy_gold_spread_pct": 97.6923,
-      "avg_match_duration_sec": 251.988,
+      "strategy_gold_spread_pct": 99.8363,
+      "avg_match_duration_sec": 280.6326,
       "total_matches": 28
     },
     "lint": {
       "errors": 0,
-      "warnings": 11,
+      "warnings": 7,
       "security_issues": 0,
       "top_issues": [
-        {
-          "id": "DiscouragedApi",
-          "severity": "Warning",
-          "count": 4,
-          "summary": "Using discouraged APIs"
-        },
         {
           "id": "IconXmlAndPng",
           "severity": "Warning",
@@ -535,10 +529,10 @@
           "summary": "Incompatible screenOrientation value"
         },
         {
-          "id": "UseOfNonLambdaOffsetOverload",
+          "id": "DiscouragedApi",
           "severity": "Warning",
           "count": 1,
-          "summary": "Modifier.offset{ } is preferred over Modifier.offset() for `State` backed arguments."
+          "summary": "Using discouraged APIs"
         },
         {
           "id": "IconLauncherShape",
@@ -562,9 +556,9 @@
       "security_issue_list": []
     },
     "coverage": {
-      "line_coverage_pct": 86.75,
-      "branch_coverage_pct": 72.46,
-      "line_covered": 3137,
+      "line_coverage_pct": 86.64,
+      "branch_coverage_pct": 72.35,
+      "line_covered": 3133,
       "line_total": 3616,
       "packages": {
         "com/mgss/haunteddorm/game/config": {
@@ -578,9 +572,9 @@
           "line_coverage_pct": 99.08
         },
         "com/mgss/haunteddorm/game/strategy": {
-          "line_covered": 302,
+          "line_covered": 298,
           "line_total": 315,
-          "line_coverage_pct": 95.87
+          "line_coverage_pct": 94.6
         },
         "com/mgss/haunteddorm/game/engine": {
           "line_covered": 2123,
@@ -592,16 +586,8 @@
     "architecture": {
       "coupling_count": 0,
       "coupling_hits": [],
-      "max_kotlin_file_lines": 1263,
+      "max_kotlin_file_lines": 967,
       "largest_files": [
-        {
-          "file": "app/src/main/kotlin/com/mgss/haunteddorm/ui/GameScreen.kt",
-          "lines": 1263
-        },
-        {
-          "file": "app/src/main/kotlin/com/mgss/haunteddorm/ui/LobbyScreen.kt",
-          "lines": 1045
-        },
         {
           "file": "app/src/main/kotlin/com/mgss/haunteddorm/ui/DormRenderer.kt",
           "lines": 967
@@ -613,6 +599,14 @@
         {
           "file": "app/src/main/kotlin/com/mgss/haunteddorm/game/engine/GameEngine.kt",
           "lines": 935
+        },
+        {
+          "file": "app/src/main/kotlin/com/mgss/haunteddorm/ui/GameDialogs.kt",
+          "lines": 924
+        },
+        {
+          "file": "app/src/main/kotlin/com/mgss/haunteddorm/ui/gl3d/DormGlRenderer.kt",
+          "lines": 916
         }
       ]
     },
@@ -636,14 +630,14 @@
       "findings": []
     },
     "apk": {
-      "size_mb": 34.13,
-      "size_bytes": 35786479,
+      "size_mb": 25.37,
+      "size_bytes": 26606723,
       "breakdown_mb": {
-        "dex": 11.63,
+        "dex": 11.64,
         "drawable_nodpi": 4.52,
         "raw_audio": 0.94,
         "native_libs": 0.04,
-        "other": 16.91
+        "other": 8.16
       }
     },
     "emulator": {
@@ -653,27 +647,27 @@
       "entered_game_flow": true,
       "verified_in_battle_screen": true,
       "cold_start_samples_ms": [
-        1751,
-        1568,
-        1569
+        1835,
+        1545,
+        1524
       ],
-      "cold_start_ttid_ms": 1569.0,
+      "cold_start_ttid_ms": 1545.0,
       "gfx": {
-        "total_frames": 783,
+        "total_frames": 784,
         "framestats_samples": 119,
-        "janky_pct": 8.17,
+        "janky_pct": 9.95,
         "p50_ms": 32.0,
-        "p90_ms": 46.0,
-        "p95_ms": 53.0,
-        "p99_ms": 73.0,
+        "p90_ms": 48.0,
+        "p95_ms": 57.0,
+        "p99_ms": 69.0,
         "frozen_frames": 0
       },
       "mem": {
-        "total_pss_mb": 142.79,
-        "java_heap_mb": 25.61,
-        "native_heap_mb": 41.93,
+        "total_pss_mb": 144.04,
+        "java_heap_mb": 23.85,
+        "native_heap_mb": 42.1,
         "graphics_mb": 0.0,
-        "code_mb": 8.98
+        "code_mb": 11.35
       },
       "runtime_fatal_exceptions": 0
     }

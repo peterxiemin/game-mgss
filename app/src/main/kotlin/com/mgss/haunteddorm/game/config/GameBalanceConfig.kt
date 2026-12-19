@@ -25,7 +25,7 @@ object GameBalanceConfig {
     const val GHOST_BASE_MOVE_SPEED = 3.35f
     const val GHOST_RETREAT_SPEED_MULT = 1.45f
     const val GHOST_RETREAT_DMG_REDUCTION = 0.60f
-    const val GHOST_PASSIVE_XP_RATIO_PER_SEC = 0.015f
+    const val GHOST_PASSIVE_XP_RATIO_PER_SEC = 0.019f
     const val GHOST_RETREAT_HEAL_PER_SEC_RATIO = 0.14f
     const val GHOST_LEVEL_UP_HEAL_RATIO = 0.30f
     const val GHOST_RAGE_UNLOCK_LEVEL = 3
