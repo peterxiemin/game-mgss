@@ -23,12 +23,6 @@ class AndroidModel3DAssetLoader(context: Context) {
         assets.open(path).use { BitmapFactory.decodeStream(it, null, options()) }
     }
 
-    fun loadSprite(name: String): Bitmap? = decode(name) {
-        val id = context.resources.getIdentifier(name, "drawable", context.packageName)
-        require(id != 0) { "Unknown drawable $name" }
-        BitmapFactory.decodeResource(context.resources, id, options())
-    }
-
     private fun readText(path: String) = assets.open(path).bufferedReader(Charsets.UTF_8).use { it.readText() }
 
     private fun options() = BitmapFactory.Options().apply {

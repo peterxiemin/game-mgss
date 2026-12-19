@@ -102,13 +102,6 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-internal sealed class ActiveInspector {
-    data class BuildTile(val roomId: Int, val pos: GridPos) : ActiveInspector()
-    data class UpgradeBed(val roomId: Int) : ActiveInspector()
-    data class UpgradeDoor(val roomId: Int) : ActiveInspector()
-    data class UpgradeBuilding(val roomId: Int, val pos: GridPos) : ActiveInspector()
-}
-
 @Composable
 fun GameScreen(
     matchKey: Int,
@@ -831,318 +824,40 @@ fun GameScreen(
                     onRotate = camera3d::stepRotateYaw,
                     onPitch = camera3d::cyclePitchPreset
                 )
-
-                // 画面缩放胶囊条（减号 · 百分比 · 加号）
-                Surface(
-                    color = DormTokens.CardElevated.copy(alpha = 0.92f),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.2.dp, DormTokens.BorderAccent)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    if (is3DMode) camera3d.zoomCentered(0.82f) else camera.zoomCentered(0.82f)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "－",
-                                fontSize = 16.sp,
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold,
-                                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-                            )
-                        }
-                        Text(
-                            text = if (is3DMode) {
-                                "${(Camera3DController.DEFAULT_DISTANCE / camera3d.distance * 100f).roundToInt()}%"
-                            } else "${(camera.zoom * 100).toInt()}%",
-                            fontSize = 10.sp,
-                            color = DormTokens.TextSecondary,
-                            fontWeight = FontWeight.Bold,
-                            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                            modifier = Modifier.padding(horizontal = 2.dp)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    if (is3DMode) camera3d.zoomCentered(1.22f) else camera.zoomCentered(1.22f)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "＋",
-                                fontSize = 16.sp,
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold,
-                                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-                            )
-                        }
-                    }
-                }
-
-                if (state.isGhostPlayerMode) {
-                    GhostActionDock(
-                        tick = hudTick,
-                        state = state,
-                        isFollowing = if (is3DMode) camera3d.isFollowingGhost else camera.isFollowingGhost,
-                        onSkill = { skill ->
-                            engine.tryUsePlayerGhostSkill(skill)
-                            hudTick++
-                        },
-                        onRetreat = {
-                            if (!engine.commandGhostRetreat()) soundSink.play(SoundEffect.UI_DENY)
-                            hudTick++
-                        },
-                        onFollow = {
-                            soundSink.play(SoundEffect.UI_CLICK)
-                            val follow = !(if (is3DMode) camera3d.isFollowingGhost else camera.isFollowingGhost)
-                            camera.isFollowingGhost = follow
-                            camera3d.isFollowingGhost = follow
-                            if (follow) {
-                                camera.centerOnWorld(state.ghost.x, state.ghost.y)
-                                camera3d.smoothCenterOnWorld(state.ghost.x, state.ghost.y)
-                            }
-                            hudTick++
-                        }
-                    )
-                } else if (player != null && player.isAlive && !player.isSleeping && !state.isSpectatorMode) {
-                    val canSleep = emptyRoomUnderPlayer != null
-                    DockIconTile(
-                        iconRes = R.drawable.icon_action_sleep,
-                        contentDesc = "上床睡觉",
-                        badge = if (canSleep) "上床" else "进房",
-                        bgColor = if (canSleep) Color(0xEC11301D) else DormTokens.CardElevated.copy(alpha = 0.88f),
-                        borderColor = if (canSleep) DormTokens.SafeGreen else DormTokens.BorderSubtle,
-                        badgeColor = if (canSleep) DormTokens.SafeGreen else DormTokens.TextMuted,
-                        enabled = canSleep,
-                        width = 60.dp,
-                        height = 60.dp,
-                        onClick = {
-                            if (engine.enterBedInCurrentRoom()) {
-                                val r = engine.state.roomById(player.roomId)
-                                if (r != null) {
-                                    camera.isFollowingPlayer = false
-                                    camera.centerOnWorld(r.centerX, r.centerY)
-                                    camera3d.isFollowingPlayer = false
-                                    camera3d.useLowAngleFollow = false
-                                    camera3d.smoothCenterOnWorld(r.centerX, r.centerY)
-                                }
-                                selectedTile = null
-                                hudTick++
-                            }
-                        }
-                    )
-                } else {
-                    if (player != null && playerRoom != null && player.isAlive && !state.isSpectatorMode) {
-                        val cd = player.repairSkillCooldown
-                        val ready = cd <= 0f
-                        DockIconTile(
-                            iconRes = R.drawable.icon_action_repair,
-                            contentDesc = "应急维修",
-                            badge = if (ready) "就绪" else "${cd.toInt()}s",
-                            bgColor = if (ready) Color(0xEC11301D) else DormTokens.CardElevated.copy(alpha = 0.90f),
-                            borderColor = if (ready) DormTokens.SafeGreen else DormTokens.BorderSubtle,
-                            badgeColor = if (ready) DormTokens.SafeGreen else DormTokens.TextSecondary,
-                            enabled = ready,
-                            onClick = {
-                                if (engine.tryUseEmergencyRepair(playerRoom.id)) hudTick++
-                            }
-                        )
-                        DockIconTile(
-                            iconRes = R.drawable.icon_action_home,
-                            contentDesc = "回到房间",
-                            badge = playerRoom.label,
-                            bgColor = DormTokens.CardElevated.copy(alpha = 0.92f),
-                            borderColor = DormTokens.BorderAccent,
-                            onClick = {
-                                camera.isFollowingGhost = false
-                                camera.isFollowingPlayer = false
-                                camera.centerOnWorld(playerRoom.centerX, playerRoom.centerY)
-                                camera3d.isFollowingGhost = false
-                                camera3d.isFollowingPlayer = false
-                                camera3d.smoothCenterOnWorld(playerRoom.centerX, playerRoom.centerY)
-                            }
-                        )
-                    }
-
-                    val followsGhost = if (is3DMode) camera3d.isFollowingGhost else camera.isFollowingGhost
-                    DockIconTile(
-                        iconRes = R.drawable.icon_action_ghost,
-                        contentDesc = "追踪猛鬼",
-                        badge = "L${state.ghost.level}",
-                        bgColor = if (followsGhost) Color(0xEE451328) else DormTokens.CardElevated.copy(alpha = 0.92f),
-                        borderColor = DormTokens.DangerCrimson.copy(alpha = if (followsGhost) 1f else 0.72f),
-                        onClick = {
-                            val follow = !(if (is3DMode) camera3d.isFollowingGhost else camera.isFollowingGhost)
-                            camera.isFollowingPlayer = false
-                            camera3d.isFollowingPlayer = false
-                            camera.isFollowingGhost = follow
-                            camera3d.isFollowingGhost = follow
-                            if (follow) {
-                                camera.centerOnWorld(state.ghost.x, state.ghost.y)
-                                camera3d.smoothCenterOnWorld(state.ghost.x, state.ghost.y)
-                            }
-                            hudTick++
-                        }
-                    )
-                }
+                ZoomControlPill(is3DMode = is3DMode, camera = camera, camera3d = camera3d)
+                GameDockButtons(
+                    hudTick = hudTick,
+                    engine = engine,
+                    camera = camera,
+                    camera3d = camera3d,
+                    is3DMode = is3DMode,
+                    soundSink = soundSink,
+                    emptyRoomAvailable = emptyRoomUnderPlayer != null,
+                    onSleepEntered = {
+                        selectedTile = null
+                        hudTick++
+                    },
+                    onHudChanged = { hudTick++ }
+                )
             }
         }
 
         // 4. 空地建造面板 / 床门建筑升级弹窗
-        when (val active = inspector) {
-            is ActiveInspector.BuildTile -> {
-                val room = state.roomById(active.roomId)
-                val owner = room?.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
-                if (room != null && owner != null && owner.isAlive) {
-                    BuildFacilitySheet(
-                        room = room,
-                        coins = owner.coins.toInt(),
-                        energy = owner.energy.toInt(),
-                        energyCostMult = bonuses.energyCostMultiplier,
-                        onInspectedTypeChange = { inspectedBuildType = it },
-                        onBuild = { type ->
-                            if (engine.tryBuild(room.id, type, active.pos)) {
-                                inspector = null
-                                selectedTile = null
-                                hudTick++
-                            } else {
-                                soundSink.play(SoundEffect.UI_DENY)
-                            }
-                        },
-                        onDismiss = {
-                            inspector = null
-                            selectedTile = null
-                        }
-                    )
-                }
-            }
-
-            is ActiveInspector.UpgradeBed -> {
-                val room = state.roomById(active.roomId)
-                val owner = room?.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
-                if (room != null && owner != null && owner.isAlive) {
-                    val status = UpgradeAdvisor.checkBed(room, owner.coins, owner.energy)
-                    UpgradeBedDialog(
-                        room = room,
-                        status = status,
-                        feedbackText = upgradeDialogFeedback,
-                        onUpgrade = {
-                            if (engine.tryUpgradeBed(room.id)) {
-                                hudTick++
-                                val after = UpgradeAdvisor.checkBed(room, owner.coins, owner.energy)
-                                if (!after.canUpgrade) {
-                                    inspector = null
-                                    selectedTile = null
-                                    upgradeDialogFeedback = null
-                                } else {
-                                    val curDef = GameBalanceConfig.bedDef(room.bedLevel)
-                                    upgradeDialogFeedback = "✓ 已升至 Lv.${room.bedLevel}（${curDef.name}）· 可继续升级"
-                                }
-                            }
-                        },
-                        onDismiss = {
-                            inspector = null
-                            selectedTile = null
-                            upgradeDialogFeedback = null
-                        }
-                    )
-                }
-            }
-
-            is ActiveInspector.UpgradeDoor -> {
-                val room = state.roomById(active.roomId)
-                val owner = room?.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
-                if (room != null && owner != null && owner.isAlive) {
-                    if (room.door.isBroken) {
-                        LaunchedEffect(active) {
-                            inspector = null
-                            selectedTile = null
-                            upgradeDialogFeedback = null
-                        }
-                    } else {
-                        val status = UpgradeAdvisor.checkDoor(room, owner.coins, owner.energy)
-                        UpgradeDoorDialog(
-                            room = room,
-                            doorMult = bonuses.doorHpMultiplier,
-                            status = status,
-                            feedbackText = upgradeDialogFeedback,
-                            onUpgrade = {
-                                if (engine.tryUpgradeDoor(room.id)) {
-                                    hudTick++
-                                    val after = UpgradeAdvisor.checkDoor(room, owner.coins, owner.energy)
-                                    if (!after.canUpgrade) {
-                                        inspector = null
-                                        selectedTile = null
-                                        upgradeDialogFeedback = null
-                                    } else {
-                                        upgradeDialogFeedback = "✓ 已升至 Lv.${room.door.level}（已回满血）· 可继续升级"
-                                    }
-                                }
-                            },
-                            onDismiss = {
-                                inspector = null
-                                selectedTile = null
-                                upgradeDialogFeedback = null
-                            }
-                        )
-                    }
-                }
-            }
-
-            is ActiveInspector.UpgradeBuilding -> {
-                val room = state.roomById(active.roomId)
-                val owner = room?.ownerSurvivorId?.let { id -> state.survivors.firstOrNull { it.id == id } }
-                val building = room?.buildingAt(active.pos)
-                if (room != null && owner != null && owner.isAlive && building != null) {
-                    val status = UpgradeAdvisor.checkBuilding(room, building, owner.coins, owner.energy, bonuses.energyCostMultiplier)
-                    UpgradeBuildingDialog(
-                        building = building,
-                        energyMult = bonuses.energyCostMultiplier,
-                        status = status,
-                        feedbackText = upgradeDialogFeedback,
-                        onUpgrade = {
-                            if (engine.tryUpgradeBuilding(room.id, active.pos)) {
-                                hudTick++
-                                val after = UpgradeAdvisor.checkBuilding(room, building, owner.coins, owner.energy, bonuses.energyCostMultiplier)
-                                if (!after.canUpgrade) {
-                                    inspector = null
-                                    selectedTile = null
-                                    upgradeDialogFeedback = null
-                                } else {
-                                    upgradeDialogFeedback = "✓ 已升至 ${building.type.displayName} Lv.${building.level} · 可继续升级"
-                                }
-                            }
-                        },
-                        onSell = {
-                            if (engine.trySellBuilding(room.id, active.pos)) {
-                                inspector = null
-                                selectedTile = null
-                                upgradeDialogFeedback = null
-                                hudTick++
-                            }
-                        },
-                        onDismiss = {
-                            inspector = null
-                            selectedTile = null
-                            upgradeDialogFeedback = null
-                        }
-                    )
-                }
-            }
-
-            null -> Unit
-        }
+        GameInspectorHost(
+            inspector = inspector,
+            engine = engine,
+            bonuses = bonuses,
+            soundSink = soundSink,
+            feedbackText = upgradeDialogFeedback,
+            onInspectedTypeChange = { inspectedBuildType = it },
+            onFeedbackChange = { upgradeDialogFeedback = it },
+            onClose = {
+                inspector = null
+                selectedTile = null
+                upgradeDialogFeedback = null
+            },
+            onHudChanged = { hudTick++ }
+        )
 
         // 5. 操作与图标说明弹窗（点击 HUD "?" 打开，自动暂停）
         if (showHelpDialog) {
@@ -1192,72 +907,6 @@ fun GameScreen(
                 onBackToLobby = onBackToLobby
             )
         }
-    }
-}
-
-@Composable
-private fun RenderModeControls(
-    is3DMode: Boolean,
-    pitchLabel: String,
-    onToggle: () -> Unit,
-    onRotate: (Float) -> Unit,
-    onPitch: () -> Unit
-) {
-    Surface(
-        color = DormTokens.CardElevated.copy(alpha = 0.94f),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.3.dp, DormTokens.EnergyCyan.copy(alpha = 0.75f))
-    ) {
-        Row(
-            modifier = Modifier.padding(3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            CameraControl(if (is3DMode) "3D" else "2D → 3D", if (is3DMode) "切换为 2D" else "切换为 3D", onToggle, active = true)
-            if (is3DMode) {
-                CameraControl("⟲", "向左旋转 45 度", { onRotate(-45f) })
-                CameraControl(pitchLabel, "切换镜头高度", onPitch, preset = true)
-                CameraControl("⟳", "向右旋转 45 度", { onRotate(45f) })
-            }
-        }
-    }
-}
-
-@Composable
-private fun CameraControl(
-    label: String,
-    description: String,
-    onClick: () -> Unit,
-    active: Boolean = false,
-    preset: Boolean = false
-) {
-    Box(
-        modifier = Modifier
-            .height(30.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                when {
-                    active -> DormTokens.EnergyCyan
-                    preset -> DormTokens.NightBg
-                    else -> Color.Transparent
-                }
-            )
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = description }
-            .padding(horizontal = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            label,
-            color = when {
-                active -> DormTokens.NightBg
-                preset -> DormTokens.GoldYellow
-                else -> DormTokens.TextPrimary
-            },
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
     }
 }
 
